@@ -66,30 +66,35 @@ nav button{flex:0 0 auto;min-width:76px}
 .item.hold{opacity:.7}
 .tools{display:flex;gap:8px;margin:0 0 6px}
 .tools .btn{flex:none;padding:8px 12px;font-size:13px}
+header{align-items:center}
+.addbtn{background:var(--acc);color:var(--bg);border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.ring{text-align:left;margin:-4px 0 0}
+nav{overflow-x:visible}
+nav button{flex:1 1 0;min-width:0;max-width:none;font-size:11px;padding:6px 2px}
+nav button b{font-size:16px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div><h1>My Tasks</h1><div class="date" id="date"></div></div>
-    <div class="ring" id="ring"></div>
+    <button class="addbtn" id="add">+ Add task</button>
   </header>
+  <div class="ring" id="ring"></div>
   <div class="bar"><i id="barfill"></i></div>
   <div class="banner" id="banner"></div>
   <div id="list"></div>
   <p class="note">Open this page on any device and your tasks are here, no sign-in needed. They sync automatically and are cached on each device so the page opens fast. Keep this page's link private. Back up once a month. <br><button class="link" id="exp">Download a backup</button> &nbsp;·&nbsp; <button class="link" id="imp">Restore a backup</button><br>Full report: <button class="link" id="rx">Excel</button> · <button class="link" id="rw">Word</button><input type="file" id="impf" accept=".json,application/json" class="hide"></p>
 </div>
 
-<button class="fab" id="add" aria-label="Add task">+</button>
+
 
 <nav id="nav">
-  <button data-v="today" class="on"><b>☀</b>Today</button>
-  <button data-v="summary"><b>☰</b>Summary</button>
-  <button data-v="daily"><b>↻</b>Daily</button>
-  <button data-v="weekly"><b>▦</b>Weekly</button>
-  <button data-v="monthly"><b>◷</b>Monthly</button>
-  <button data-v="followup"><b>✉</b>Follow-up</button>
-  <button data-v="completed"><b>✓</b>Completed</button>
+  <button data-v="summary" class="on"><b>☰</b>Summary</button>
+  <button data-v="daily"><b>☀</b>Due Today</button>
+  <button data-v="weekly"><b>▦</b>Due This Week</button>
+  <button data-v="monthly"><b>◷</b>Due This Month</button>
+  <button data-v="followup"><b>✉</b>Follow-ups</button>
 </nav>
 
 <div class="sheet" id="sheet">
@@ -97,12 +102,13 @@ nav button{flex:0 0 auto;min-width:76px}
     <h3 id="ftitle">New task</h3>
     <label for="f-title">Task</label>
     <input id="f-title" maxlength="200" placeholder="What needs doing?">
-    <label for="f-type">Repeats</label>
+    <label for="f-type">Task type</label>
     <select id="f-type">
-      <option value="daily">Every day</option>
-      <option value="weekly">Every week</option>
-      <option value="monthly">Every month</option>
-      <option value="followup">One-off follow-up</option>
+      <option value="daily">Every day (repeats daily)</option>
+      <option value="weekly">Every week (repeats weekly)</option>
+      <option value="monthly">Every month (repeats monthly)</option>
+      <option value="followup">Follow-up (one time)</option>
+      <option value="dated">Specific date (one time)</option>
     </select>
     <div id="g-day" class="hide"><label for="f-day">Day of the week</label>
       <select id="f-day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></div>
@@ -110,11 +116,11 @@ nav button{flex:0 0 auto;min-width:76px}
       <input id="f-dom" type="number" min="1" max="31" value="1"></div>
     <div id="g-fu" class="hide">
       <div class="row">
-        <div><label for="f-due">Follow up on</label><input id="f-due" type="date"></div>
+        <div><label for="f-due">Date</label><input id="f-due" type="date"></div>
         
       </div>
-      <label for="f-person">Person or company</label>
-      <input id="f-person" maxlength="100" placeholder="Who is this with?">
+      <div id="g-person"><label for="f-person">Person or company</label>
+      <input id="f-person" maxlength="100" placeholder="Who is this with?"></div>
     </div>
     <label for="f-status">Status</label>
     <select id="f-status"><option value="pending">Pending</option><option value="done">Completed</option><option value="hold">On hold</option></select>
@@ -139,7 +145,7 @@ var DAYS={0:'Sunday',1:'Monday',2:'Tuesday',3:'Wednesday',4:'Thursday',5:'Friday
 var $=function(s){return document.querySelector(s)};
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 
-var tasks=[], view='today', editing=null, store=null, local=true, loaded=false;
+var tasks=[], view='summary', editing=null, store=null, local=true, loaded=false;
 
 /* ---------- storage: Supabase (synced by private code) with local cache ---------- */
 var SUPABASE_URL='https://moujsffzmzlkqqjaardc.supabase.co';
@@ -194,23 +200,23 @@ async function init(){
   await pull();
 }
 /* ---------- task logic ---------- */
+function one(t){return t.type==='followup'||t.type==='dated'}
+function oneT(x){return x==='followup'||x==='dated'}
 function pkey(t,d){return t.type==='daily'?dk(d):t.type==='weekly'?weekKey(d):monthKey(d)}
 function isDone(t,d){
-  if(t.type==='followup')return t.status==='done';
+  if(one(t))return t.status==='done';
   return (t.done||[]).indexOf(pkey(t,d))>=0;
 }
 function dueToday(t,d){
   if(t.status==='hold'||t.status==='waiting')return false;
   if(t.type==='daily')return true;
-  if(t.type==='weekly'){var di=(Number(t.day)+6)%7;return di<=monIdx(d)}
-  if(t.type==='monthly'){var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return d.getDate()>=Math.min(Number(t.dom)||1,last)}
-  if(t.type==='followup')return t.status!=='done'&&t.due&&t.due<=dk(d);
+  if(one(t))return !!t.due&&t.due<=dk(d)&&(t.status!=='done'||t.doneAt===dk(d));
   return false;
 }
 function stat(t,d){if(t.status==='hold'||t.status==='waiting')return 'hold';return isDone(t,d)?'done':'pending'}
 function toggle(t){
   var d=new Date(),c=Object.assign({},t);
-  if(t.type==='followup'){var dn=t.status==='done';c.status=dn?'pending':'done';c.doneAt=dn?null:dk(d)}
+  if(one(t)){var dn=t.status==='done';c.status=dn?'pending':'done';c.doneAt=dn?null:dk(d)}
   else{
     if(c.status==='hold'||c.status==='waiting')c.status='pending';
     var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k);
@@ -224,7 +230,7 @@ function describe(t){
   if(t.type==='daily')p.push('Every day');
   if(t.type==='weekly')p.push('Every '+DAYS[t.day]);
   if(t.type==='monthly')p.push('Monthly on day '+t.dom);
-  if(t.type==='followup'){
+  if(one(t)){
     if(t.person)p.push(t.person);
     if(t.due)p.push('due '+t.due);
   }
@@ -243,7 +249,7 @@ function row(t,d){
   var m=el('div','meta');
   var st=stat(t,d);
   if(st==='hold')m.appendChild(el('span','tag wait','On hold'));
-  if(t.type==='followup'&&st==='pending'&&t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
+  if(one(t)&&st==='pending'&&t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
   m.appendChild(document.createTextNode(describe(t)));
   b.appendChild(m);
   it.appendChild(c);it.appendChild(b);return it;
@@ -253,26 +259,38 @@ function group(list,title,d,out){
   if(title)out.appendChild(el('h2',null,title));
   list.forEach(function(t){out.appendChild(row(t,d))});
 }
-var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-up'};
+var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-up',dated:'Specific date'};
 var SL={pending:'Pending',done:'Completed',hold:'On hold'};
-var VT={today:'Tasks for Today',summary:'Summary of Pending Tasks',daily:'Daily Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',followup:'Follow-up Tasks',completed:'Completed Tasks',all:'Complete Task Report'};
-var RK={daily:0,weekly:1,monthly:2,followup:3};
+var VT={summary:'Summary of Pending Tasks',daily:'Tasks Due Today',weekly:'Tasks Due This Week',monthly:'Tasks Due This Month',followup:'Follow-ups and Dated Tasks',all:'Complete Task Report'};
+var RK={daily:0,weekly:1,monthly:2,followup:3,dated:3};
 function cmp(a,b){
-  if(a.type!==b.type)return RK[a.type]-RK[b.type];
+  var r=RK[a.type]-RK[b.type];if(r)return r;
   if(a.type==='weekly')return ((a.day+6)%7)-((b.day+6)%7);
   if(a.type==='monthly')return a.dom-b.dom;
-  if(a.type==='followup')return (a.due||'9999').localeCompare(b.due||'9999');
+  if(one(a))return (a.due||'9999').localeCompare(b.due||'9999');
   return (a.title||'').localeCompare(b.title||'');
 }
 function secs(v,d){
-  var S=tasks.slice().sort(cmp),P=function(f){return S.filter(f)};
-  var is=function(x){return function(t){return stat(t,d)===x}},ty=function(x){return function(t){return t.type===x}};
-  var both=function(f,g){return function(t){return f(t)&&g(t)}};
-  if(v==='today'){var due=P(function(t){return dueToday(t,d)});return [{h:'To do',l:due.filter(is('pending'))},{h:'Done',l:due.filter(is('done'))}]}
-  if(v==='summary')return [{h:'Due today',l:P(both(function(t){return dueToday(t,d)},is('pending')))}].concat(['daily','weekly','monthly','followup'].map(function(x){return {h:x==='followup'?'Follow-ups':TN[x],l:P(both(ty(x),is('pending')))}}));
-  if(v==='completed')return [['daily','Daily (today)'],['weekly','Weekly (this week)'],['monthly','Monthly (this month)'],['followup','Follow-ups']].map(function(x){return {h:x[1],l:P(both(ty(x[0]),is('done')))}});
+  var S=tasks.slice().sort(cmp),T=dk(d);
+  var P=function(f){return S.filter(f)},is=function(t,x){return stat(t,d)===x};
+  var by=function(set,names){return [{h:names[0],l:set.filter(function(t){return is(t,'pending')})},{h:'On hold',l:set.filter(function(t){return is(t,'hold')})},{h:names[1],l:set.filter(function(t){return is(t,'done')})}]};
+  if(v==='summary')return [
+    {h:'Due today',l:P(function(t){return dueToday(t,d)&&is(t,'pending')})},
+    {h:'Due this week',l:P(function(t){return t.type==='weekly'&&is(t,'pending')})},
+    {h:'Due this month',l:P(function(t){return t.type==='monthly'&&is(t,'pending')})},
+    {h:'Follow-ups and dated tasks',l:P(function(t){return one(t)&&is(t,'pending')&&!dueToday(t,d)})}];
+  if(v==='daily')return by(P(function(t){return t.type==='daily'||dueToday(t,d)}),['To do today','Completed today']);
+  if(v==='weekly')return by(P(function(t){return t.type==='weekly'}),['To do this week','Completed this week']);
+  if(v==='monthly')return by(P(function(t){return t.type==='monthly'}),['To do this month','Completed this month']);
+  if(v==='followup'){
+    var f=P(one),pe=f.filter(function(t){return is(t,'pending')});
+    return [{h:'Overdue',l:pe.filter(function(t){return t.due&&t.due<T})},{h:'Due today',l:pe.filter(function(t){return t.due===T})},{h:'Upcoming',l:pe.filter(function(t){return !t.due||t.due>T})},{h:'On hold',l:f.filter(function(t){return is(t,'hold')})},{h:'Completed',l:f.filter(function(t){return is(t,'done')})}];
+  }
   var out=[];
-  (v==='all'?['daily','weekly','monthly','followup']:[v]).forEach(function(x){['pending','hold','done'].forEach(function(st){out.push({h:(v==='all'?TN[x]+' · ':'')+SL[st],l:P(both(ty(x),is(st)))})})});
+  [['daily','Daily'],['weekly','Weekly'],['monthly','Monthly'],['one','Follow-ups and dated tasks']].forEach(function(x){
+    var set=P(function(t){return x[0]==='one'?one(t):t.type===x[0]});
+    by(set,['Pending','Completed']).forEach(function(g){out.push({h:x[1]+' · '+g.h,l:g.l})});
+  });
   return out;
 }
 function tools(){
@@ -280,6 +298,7 @@ function tools(){
   [['xlsx','⬇ Excel'],['docx','⬇ Word']].forEach(function(x){var b=el('button','btn',x[1]);b.onclick=function(){exportView(view,x[0])};w.appendChild(b)});
   return w;
 }
+var EMPTY={summary:'No pending tasks. Great work!',daily:'Nothing due today. Tap "+ Add task" to add a daily task.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups or dated tasks yet. Tap "+ Add task".'};
 function render(){
   var d=new Date(),out=$('#list');out.textContent='';
   $('#date').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -290,9 +309,9 @@ function render(){
   if(!loaded&&!tasks.length){out.appendChild(el('div','empty','Loading your tasks…'));return}
   out.appendChild(tools());
   var S=secs(view,d),any=false;
-  S.forEach(function(s){if(s.l.length){any=true;group(s.l,s.h,d,out)}});
-  if(view==='today'&&due.length&&!S[0].l.length)out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
-  if(!any)out.appendChild(el('div','empty',view==='today'?(tasks.length?'Nothing due today. Enjoy the free time.':'Tap + to add your first task. Try a daily habit, a weekly review, a monthly bill, or a follow-up.'):view==='summary'?'No pending tasks. Great work!':view==='completed'?'Nothing completed yet.':'Nothing here yet. Tap + to add one.'));
+  S.forEach(function(s){if(s.l.length){any=true;group(s.l,s.h+' ('+s.l.length+')',d,out)}});
+  if(view==='daily'&&due.length&&!S[0].l.length)out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
+  if(!any)out.appendChild(el('div','empty',EMPTY[view]||'Nothing here yet.'));
 }
 
 /* ---------- reports: Excel and Word ---------- */
@@ -300,7 +319,7 @@ var STC={'Pending':['FFF1C9','7A5B00'],'Completed':['E3F0E8','2F6F4F'],'On hold'
 function fd(x){if(!x)return '';var p=x.split('-');return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
 function sched(t){return t.type==='daily'?'Every day':t.type==='weekly'?'Every '+DAYS[t.day]:t.type==='monthly'?'Day '+t.dom+' of the month':fd(t.due)}
 function doneOn(t,d){
-  if(t.type==='followup')return t.doneAt?fd(t.doneAt):'Completed';
+  if(one(t))return t.doneAt?fd(t.doneAt):'Completed';
   if(t.type==='daily')return fd(dk(d));
   if(t.type==='weekly')return 'Week of '+fd(weekKey(d));
   return d.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
@@ -406,13 +425,14 @@ function syncGroups(){
   var ty=$('#f-type').value;
   $('#g-day').classList.toggle('hide',ty!=='weekly');
   $('#g-dom').classList.toggle('hide',ty!=='monthly');
-  $('#g-fu').classList.toggle('hide',ty!=='followup');
+  $('#g-fu').classList.toggle('hide',!oneT(ty));
+  $('#g-person').classList.toggle('hide',ty!=='followup');
 }
 function openForm(t){
   editing=t||null;
   $('#ftitle').textContent=t?'Edit task':'New task';
   $('#f-title').value=t?t.title:'';
-  $('#f-type').value=t?t.type:(view==='today'?'daily':view);
+  $('#f-type').value=t?t.type:(view==='summary'?'daily':view);
   $('#f-day').value=t&&t.day!=null?t.day:1;
   $('#f-dom').value=t&&t.dom?t.dom:1;
   $('#f-due').value=t&&t.due?t.due:dk(new Date());
@@ -445,9 +465,9 @@ $('#f-save').onclick=function(){
     created:editing?editing.created:Date.now()};
   if(ty==='weekly')t.day=Number($('#f-day').value);
   if(ty==='monthly')t.dom=Math.min(31,Math.max(1,Number($('#f-dom').value)||1));
-  if(ty==='followup'){t.due=$('#f-due').value||dk(new Date());t.person=$('#f-person').value.trim()}
+  if(oneT(ty)){t.due=$('#f-due').value||dk(new Date());t.person=$('#f-person').value.trim()}
   var st=$('#f-status').value;
-  if(ty==='followup'){t.status=st;t.doneAt=st==='done'?((editing&&editing.doneAt)||dk(new Date())):null}
+  if(oneT(ty)){t.status=st;t.doneAt=st==='done'?((editing&&editing.doneAt)||dk(new Date())):null}
   else{var k=pkey({type:ty},new Date());t.done=t.done.filter(function(x){return x!==k});if(st==='done')t.done.push(k);t.status=st==='hold'?'hold':'pending'}
   save(t);closeForm();
 };

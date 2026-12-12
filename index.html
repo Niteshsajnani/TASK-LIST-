@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Task Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--acc:#2f6f4f;--accsoft:#e3f0e8;--warn:#b4531a;--warnsoft:#fbeadd;--wait:#7a5b00;--waitsoft:#fff1c9;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161715;--card:#202220;--ink:#eeede8;--mute:#9a998f;--line:#33352f;--acc:#6cc497;--accsoft:#1f3329;--warn:#f0a070;--warnsoft:#3a2a1e;--wait:#e8c35a;--waitsoft:#3a3216;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161715;--card:#202220;--ink:#eeede8;--mute:#9a998f;--line:#33352f;--acc:#6cc497;--accsoft:#1f3329;--warn:#f0a070;--warnsoft:#3a2a1e;--wait:#e8c35a;--waitsoft:#3a3216;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding-bottom:140px}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.wrap{max-width:680px;margin:0 auto;padding:18px 16px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}
+h1{font-size:22px;margin:0}
+.date{color:var(--mute);font-size:14px;margin-top:2px}
+.ring{font-size:13px;color:var(--acc);font-weight:600;text-align:right}
+.bar{height:6px;background:var(--line);border-radius:4px;margin:8px 0 18px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:5}
+nav button{flex:1;max-width:120px;background:none;border:0;color:var(--mute);font:inherit;font-size:12px;padding:8px 2px;border-radius:10px;cursor:pointer}
+nav button b{display:block;font-size:18px;font-weight:400}
+nav button.on{color:var(--acc);background:var(--accsoft);font-weight:600}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start}
+.chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--mute);background:none;flex:none;cursor:pointer;color:#fff;font-size:15px;line-height:1;padding:0;margin-top:1px}
+.item.done .chk{background:var(--acc);border-color:var(--acc)}
+.item.done .t{text-decoration:line-through;color:var(--mute)}
+.body{flex:1;min-width:0;cursor:pointer}
+.t{font-size:16px;overflow-wrap:anywhere}
+.meta{font-size:12.5px;color:var(--mute);margin-top:3px;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;background:var(--accsoft);color:var(--acc);margin-right:6px}
+.tag.late{background:var(--warnsoft);color:var(--warn)}
+.tag.wait{background:var(--waitsoft);color:var(--wait)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:20px 0 8px}
+.empty{text-align:center;color:var(--mute);padding:34px 10px;border:1px dashed var(--line);border-radius:12px}
+.fab{position:fixed;right:max(16px,calc(50% - 324px));bottom:calc(78px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:0;background:var(--acc);color:var(--bg);font-size:30px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:6}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.open{display:flex}
+.form{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:92vh;overflow:auto}
+.form h3{margin:0 0 12px}
+label{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:64px;resize:vertical}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btn{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.btn.p{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+.btn.d{color:var(--warn)}
+.note{font-size:12.5px;color:var(--mute);margin-top:22px;line-height:1.5}
+.banner{background:var(--warnsoft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px;display:none}
+.link{background:none;border:0;color:var(--acc);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>My Tasks</h1><div class="date" id="date"></div></div>
+    <div class="ring" id="ring"></div>
+  </header>
+  <div class="bar"><i id="barfill"></i></div>
+  <div class="banner" id="banner"></div>
+  <div id="list"></div>
+  <p class="note">Your tasks are saved privately in this browser on this device only. Nothing is sent anywhere. To move them to another device, download a backup here and restore it there. Back up once a month. <br><button class="link" id="exp">Download a backup</button> &nbsp;·&nbsp; <button class="link" id="imp">Restore a backup</button><input type="file" id="impf" accept=".json,application/json" class="hide"></p>
+</div>
+
+<button class="fab" id="add" aria-label="Add task">+</button>
+
+<nav id="nav">
+  <button data-v="today" class="on"><b>☀</b>Today</button>
+  <button data-v="daily"><b>↻</b>Daily</button>
+  <button data-v="weekly"><b>▦</b>Weekly</button>
+  <button data-v="monthly"><b>◷</b>Monthly</button>
+  <button data-v="followup"><b>✉</b>Follow-up</button>
+</nav>
+
+<div class="sheet" id="sheet">
+  <div class="form">
+    <h3 id="ftitle">New task</h3>
+    <label for="f-title">Task</label>
+    <input id="f-title" maxlength="200" placeholder="What needs doing?">
+    <label for="f-type">Repeats</label>
+    <select id="f-type">
+      <option value="daily">Every day</option>
+      <option value="weekly">Every week</option>
+      <option value="monthly">Every month</option>
+      <option value="followup">One-off follow-up</option>
+    </select>
+    <div id="g-day" class="hide"><label for="f-day">Day of the week</label>
+      <select id="f-day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></div>
+    <div id="g-dom" class="hide"><label for="f-dom">Day of the month</label>
+      <input id="f-dom" type="number" min="1" max="31" value="1"></div>
+    <div id="g-fu" class="hide">
+      <div class="row">
+        <div><label for="f-due">Follow up on</label><input id="f-due" type="date"></div>
+        <div><label for="f-status">Status</label><select id="f-status"><option value="todo">To do</option><option value="waiting">Waiting for reply</option><option value="done">Done</option></select></div>
+      </div>
+      <label for="f-person">Person or company</label>
+      <input id="f-person" maxlength="100" placeholder="Who is this with?">
+    </div>
+    <label for="f-notes">Notes (optional)</label>
+    <textarea id="f-notes" maxlength="1000"></textarea>
+    <div class="btns">
+      <button class="btn d hide" id="f-del">Delete</button>
+      <button class="btn" id="f-cancel">Cancel</button>
+      <button class="btn p" id="f-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+var pad=function(n){return String(n).padStart(2,'0')};
+var dk=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+var monIdx=function(d){return (d.getDay()+6)%7};
+var weekKey=function(d){var x=new Date(d);x.setDate(x.getDate()-monIdx(x));return dk(x)};
+var monthKey=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+var DAYS={0:'Sunday',1:'Monday',2:'Tuesday',3:'Wednesday',4:'Thursday',5:'Friday',6:'Saturday'};
+var $=function(s){return document.querySelector(s)};
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+var tasks=[], view='today', editing=null, store=null, local=true, loaded=false;
+
+/* ---------- storage: private account database, with device fallback ---------- */
+function lsLoad(){try{return JSON.parse(localStorage.getItem('tasks-v1')||'[]')}catch(e){return []}}
+function lsSave(){try{localStorage.setItem('tasks-v1',JSON.stringify(tasks))}catch(e){}}
+function save(t){
+  var i=tasks.findIndex(function(x){return x.id===t.id});
+  if(i>=0)tasks[i]=t;else tasks.push(t);
+  render();
+  if(local){lsSave();return}
+  store.col.doc(t.id).set(t).catch(function(){banner('Could not save to your account. Check your connection and try again.')});
+}
+function remove(id){
+  tasks=tasks.filter(function(x){return x.id!==id});
+  render();
+  if(local){lsSave();return}
+  store.col.doc(id).delete().catch(function(){banner('Could not delete. Try again.')});
+}
+function banner(msg){var b=$('#banner');b.textContent=msg;b.style.display=msg?'block':'none'}
+function startLocal(msg){
+  local=true;tasks=lsLoad();loaded=true;
+  banner(msg);render();
+}
+function init(){local=true;tasks=lsLoad();loaded=true;render()}
+
+/* ---------- task logic ---------- */
+function pkey(t,d){return t.type==='daily'?dk(d):t.type==='weekly'?weekKey(d):monthKey(d)}
+function isDone(t,d){
+  if(t.type==='followup')return t.status==='done';
+  return (t.done||[]).indexOf(pkey(t,d))>=0;
+}
+function dueToday(t,d){
+  if(t.type==='daily')return true;
+  if(t.type==='weekly'){var di=(Number(t.day)+6)%7;return di<=monIdx(d)}
+  if(t.type==='monthly'){var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return d.getDate()>=Math.min(Number(t.dom)||1,last)}
+  if(t.type==='followup')return t.status!=='done'&&t.due&&t.due<=dk(d);
+  return false;
+}
+function toggle(t){
+  var d=new Date(),c=Object.assign({},t);
+  if(t.type==='followup'){c.status=t.status==='done'?'todo':'done'}
+  else{
+    var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k);
+    if(i>=0)a.splice(i,1);else a.push(k);
+    c.done=a.slice(-60);
+  }
+  save(c);
+}
+function describe(t){
+  var d=new Date(),p=[];
+  if(t.type==='daily')p.push('Every day');
+  if(t.type==='weekly')p.push('Every '+DAYS[t.day]);
+  if(t.type==='monthly')p.push('Monthly on day '+t.dom);
+  if(t.type==='followup'){
+    if(t.person)p.push(t.person);
+    if(t.due)p.push('due '+t.due);
+  }
+  if(t.notes)p.push(t.notes);
+  return p.join(' · ');
+}
+
+/* ---------- rendering ---------- */
+function row(t,d){
+  var done=isDone(t,d);
+  var it=el('div','item'+(done?' done':''));
+  var c=el('button','chk',done?'✓':'');c.setAttribute('aria-label',done?'Mark not done':'Mark done');
+  c.onclick=function(){toggle(t)};
+  var b=el('div','body');b.onclick=function(){openForm(t)};
+  b.appendChild(el('div','t',t.title));
+  var m=el('div','meta');
+  if(t.type==='followup'&&t.status!=='done'){
+    if(t.status==='waiting')m.appendChild(el('span','tag wait','Waiting'));
+    if(t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
+  }
+  m.appendChild(document.createTextNode(describe(t)));
+  b.appendChild(m);
+  it.appendChild(c);it.appendChild(b);return it;
+}
+function group(list,title,d,out){
+  if(!list.length)return;
+  if(title)out.appendChild(el('h2',null,title));
+  list.forEach(function(t){out.appendChild(row(t,d))});
+}
+function render(){
+  var d=new Date(),out=$('#list');out.textContent='';
+  $('#date').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  var sorted=tasks.slice().sort(function(a,b){return (a.title||'').localeCompare(b.title||'')});
+  var due=sorted.filter(function(t){return dueToday(t,d)});
+  var doneN=due.filter(function(t){return isDone(t,d)}).length;
+  $('#ring').textContent=due.length?(doneN+' of '+due.length+' done today'):'';
+  $('#barfill').style.width=(due.length?Math.round(doneN/due.length*100):0)+'%';
+
+  if(!loaded&&!tasks.length){out.appendChild(el('div','empty','Loading your tasks…'));return}
+
+  if(view==='today'){
+    var todo=due.filter(function(t){return !isDone(t,d)}),dn=due.filter(function(t){return isDone(t,d)});
+    group(todo,'To do',d,out);group(dn,'Done',d,out);
+    if(!due.length)out.appendChild(el('div','empty',tasks.length?'Nothing due today. Enjoy the free time.':'Tap + to add your first task. Try a daily habit, a weekly review, a monthly bill, or a follow-up.'));
+    else if(!todo.length)out.insertBefore(el('div','empty','All done for today 🎉'),out.firstChild);
+    return;
+  }
+  var items=sorted.filter(function(t){return t.type===view});
+  if(view==='weekly')items.sort(function(a,b){return ((a.day+6)%7)-((b.day+6)%7)});
+  if(view==='monthly')items.sort(function(a,b){return a.dom-b.dom});
+  if(view==='followup'){
+    items.sort(function(a,b){return (a.due||'9999').localeCompare(b.due||'9999')});
+    group(items.filter(function(t){return t.status!=='done'}),'Open',d,out);
+    group(items.filter(function(t){return t.status==='done'}),'Done',d,out);
+  }else group(items,null,d,out);
+  if(!items.length)out.appendChild(el('div','empty','Nothing here yet. Tap + to add one.'));
+}
+
+/* ---------- form ---------- */
+function syncGroups(){
+  var ty=$('#f-type').value;
+  $('#g-day').classList.toggle('hide',ty!=='weekly');
+  $('#g-dom').classList.toggle('hide',ty!=='monthly');
+  $('#g-fu').classList.toggle('hide',ty!=='followup');
+}
+function openForm(t){
+  editing=t||null;
+  $('#ftitle').textContent=t?'Edit task':'New task';
+  $('#f-title').value=t?t.title:'';
+  $('#f-type').value=t?t.type:(view==='today'?'daily':view);
+  $('#f-day').value=t&&t.day!=null?t.day:1;
+  $('#f-dom').value=t&&t.dom?t.dom:1;
+  $('#f-due').value=t&&t.due?t.due:dk(new Date());
+  $('#f-status').value=t&&t.status?t.status:'todo';
+  $('#f-person').value=t&&t.person?t.person:'';
+  $('#f-notes').value=t&&t.notes?t.notes:'';
+  $('#f-del').classList.toggle('hide',!t);
+  $('#f-del').textContent='Delete';
+  syncGroups();
+  $('#sheet').classList.add('open');
+  setTimeout(function(){$('#f-title').focus()},50);
+}
+function closeForm(){$('#sheet').classList.remove('open');editing=null}
+$('#f-type').onchange=syncGroups;
+$('#add').onclick=function(){openForm(null)};
+$('#f-cancel').onclick=closeForm;
+$('#sheet').onclick=function(e){if(e.target===$('#sheet'))closeForm()};
+$('#f-del').onclick=function(){
+  var b=$('#f-del');
+  if(b.textContent==='Delete'){b.textContent='Tap again to delete';return}
+  remove(editing.id);closeForm();
+};
+$('#f-save').onclick=function(){
+  var title=$('#f-title').value.trim();
+  if(!title){$('#f-title').focus();return}
+  var ty=$('#f-type').value;
+  var t={id:editing?editing.id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+    title:title,type:ty,notes:$('#f-notes').value.trim(),
+    done:editing&&editing.type===ty?(editing.done||[]):[],
+    created:editing?editing.created:Date.now()};
+  if(ty==='weekly')t.day=Number($('#f-day').value);
+  if(ty==='monthly')t.dom=Math.min(31,Math.max(1,Number($('#f-dom').value)||1));
+  if(ty==='followup'){t.due=$('#f-due').value||dk(new Date());t.status=$('#f-status').value;t.person=$('#f-person').value.trim()}
+  save(t);closeForm();
+};
+
+/* ---------- nav, backup ---------- */
+$('#nav').onclick=function(e){
+  var b=e.target.closest('button');if(!b)return;
+  view=b.dataset.v;
+  document.querySelectorAll('#nav button').forEach(function(x){x.classList.toggle('on',x===b)});
+  render();window.scrollTo(0,0);
+};
+$('#exp').onclick=function(){
+  var data=JSON.stringify({exported:new Date().toISOString(),tasks:tasks},null,2);
+  var url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  var a=document.createElement('a');a.href=url;a.download='task-backup-'+dk(new Date())+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},2000);
+};
+$('#imp').onclick=function(){$('#impf').click()};
+$('#impf').onchange=function(){
+  var f=this.files[0];if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var j=JSON.parse(r.result),arr=Array.isArray(j)?j:j.tasks;
+      if(!Array.isArray(arr))throw 0;
+      arr.forEach(function(t){
+        if(!t||!t.id||!t.title)return;
+        var i=tasks.findIndex(function(x){return x.id===t.id});
+        if(i>=0)tasks[i]=t;else tasks.push(t);
+      });
+      lsSave();render();banner('');
+    }catch(e){banner('That file is not a valid backup.')}
+  };
+  r.readAsText(f);this.value='';
+};
+
+document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
+init();
+})();
+</script>
+</body>
+</html>

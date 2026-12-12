@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>My Task Tracker</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--acc:#2f6f4f;--accsoft:#e3f0e8;--warn:#b4531a;--warnsoft:#fbeadd;--wait:#7a5b00;--waitsoft:#fff1c9;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -54,6 +55,10 @@ textarea{min-height:64px;resize:vertical}
 .banner{background:var(--warnsoft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px;display:none}
 .link{background:none;border:0;color:var(--acc);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline}
 .hide{display:none}
+.auth{align-items:center}
+.auth .form{border-radius:18px;max-width:380px;margin:16px}
+.auth p{font-size:13px;color:var(--mute);margin:0 0 6px}
+.err{color:var(--warn);font-size:13px;margin-top:10px;min-height:16px}
 </style>
 </head>
 <body>
@@ -65,7 +70,7 @@ textarea{min-height:64px;resize:vertical}
   <div class="bar"><i id="barfill"></i></div>
   <div class="banner" id="banner"></div>
   <div id="list"></div>
-  <p class="note">Your tasks are saved privately in this browser on this device only. Nothing is sent anywhere. To move them to another device, download a backup here and restore it there. Back up once a month. <br><button class="link" id="exp">Download a backup</button> &nbsp;·&nbsp; <button class="link" id="imp">Restore a backup</button><input type="file" id="impf" accept=".json,application/json" class="hide"></p>
+  <p class="note">Your tasks are saved privately in your own Supabase database and sync between your phone and laptop when you sign in with the same email. They are also cached on this device so the page opens fast. Back up once a month. <br><button class="link" id="exp">Download a backup</button> &nbsp;·&nbsp; <button class="link" id="imp">Restore a backup</button> &nbsp;·&nbsp; <button class="link hide" id="out">Sign out</button><input type="file" id="impf" accept=".json,application/json" class="hide"></p>
 </div>
 
 <button class="fab" id="add" aria-label="Add task">+</button>
@@ -112,6 +117,22 @@ textarea{min-height:64px;resize:vertical}
   </div>
 </div>
 
+<div class="sheet auth" id="auth">
+  <div class="form">
+    <h3>Sign in to your tasks</h3>
+    <p>Use the same email and password on every device to see the same tasks.</p>
+    <label for="a-email">Email</label>
+    <input id="a-email" type="email" autocomplete="email" inputmode="email">
+    <label for="a-pass">Password (at least 6 characters)</label>
+    <input id="a-pass" type="password" autocomplete="current-password">
+    <div class="btns">
+      <button class="btn" id="a-up">Create account</button>
+      <button class="btn p" id="a-in">Sign in</button>
+    </div>
+    <div class="err" id="a-err"></div>
+  </div>
+</div>
+
 <script>
 (function(){
 var pad=function(n){return String(n).padStart(2,'0')};
@@ -125,28 +146,76 @@ function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cl
 
 var tasks=[], view='today', editing=null, store=null, local=true, loaded=false;
 
-/* ---------- storage: private account database, with device fallback ---------- */
+/* ---------- storage: Supabase (synced) with local cache ---------- */
+var SUPABASE_URL='https://moujsffzmzlkqqjaardc.supabase.co';
+var SUPABASE_KEY='sb_publishable_5zpw3c4WcgTrw7A1-y-Kew_9M3hBhsf';
+var sb=null;
 function lsLoad(){try{return JSON.parse(localStorage.getItem('tasks-v1')||'[]')}catch(e){return []}}
 function lsSave(){try{localStorage.setItem('tasks-v1',JSON.stringify(tasks))}catch(e){}}
+function banner(msg){var b=$('#banner');b.textContent=msg;b.style.display=msg?'block':'none'}
+function cloudErr(e){banner('Could not sync ('+((e&&e.message)||'check your connection')+'). Your change is kept on this device and will be re-sent when you save again.')}
 function save(t){
   var i=tasks.findIndex(function(x){return x.id===t.id});
   if(i>=0)tasks[i]=t;else tasks.push(t);
-  render();
-  if(local){lsSave();return}
-  store.col.doc(t.id).set(t).catch(function(){banner('Could not save to your account. Check your connection and try again.')});
+  render();lsSave();
+  if(sb&&!local)sb.from('tasks').upsert({id:t.id,data:t}).then(function(r){if(r.error)cloudErr(r.error);else banner('')});
 }
 function remove(id){
   tasks=tasks.filter(function(x){return x.id!==id});
+  render();lsSave();
+  if(sb&&!local)sb.from('tasks').delete().eq('id',id).then(function(r){if(r.error)cloudErr(r.error)});
+}
+async function pull(migrate){
+  if(!sb||local)return;
+  var r=await sb.from('tasks').select('id,data');
+  if(r.error){cloudErr(r.error);return}
+  if(migrate&&!r.data.length&&tasks.length){
+    var up=await sb.from('tasks').upsert(tasks.map(function(t){return{id:t.id,data:t}}));
+    if(up.error)cloudErr(up.error);else banner('');
+    return;
+  }
+  tasks=r.data.map(function(x){return Object.assign({},x.data,{id:x.id})});
+  lsSave();banner('');render();
+}
+function showAuth(){local=true;$('#out').classList.add('hide');$('#auth').classList.add('open')}
+async function onSignedIn(migrate){
+  local=false;$('#auth').classList.remove('open');$('#out').classList.remove('hide');
+  tasks=lsLoad();loaded=true;render();
+  await pull(migrate);
+}
+async function doAuth(signup){
+  var em=$('#a-email').value.trim(),pw=$('#a-pass').value,er=$('#a-err');
+  er.textContent='';
+  if(!em||pw.length<6){er.textContent='Enter your email and a password of at least 6 characters.';return}
+  try{
+    var r=signup?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
+    if(r.error){er.textContent=r.error.message;return}
+    if(!r.data.session){er.textContent='Check your email to confirm your account, then come back and sign in.';return}
+    $('#a-pass').value='';
+    await onSignedIn(true);
+  }catch(e){er.textContent='Could not reach the server. Check your internet connection.'}
+}
+$('#a-in').onclick=function(){doAuth(false)};
+$('#a-up').onclick=function(){doAuth(true)};
+$('#a-pass').onkeydown=function(e){if(e.key==='Enter')doAuth(false)};
+$('#out').onclick=async function(){
+  try{await sb.auth.signOut()}catch(e){}
+  try{localStorage.removeItem('tasks-v1')}catch(e){}
+  tasks=[];render();showAuth();
+};
+async function init(){
   render();
-  if(local){lsSave();return}
-  store.col.doc(id).delete().catch(function(){banner('Could not delete. Try again.')});
+  if(!window.supabase||SUPABASE_URL.indexOf('PASTE')===0){
+    local=true;tasks=lsLoad();loaded=true;
+    banner(window.supabase?'Not connected yet: add your Supabase Project URL near the top of the script. Until then tasks are saved on this device only.':'Could not load the sync library. Showing tasks saved on this device.');
+    render();return;
+  }
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  var s=null;
+  try{s=await sb.auth.getSession()}catch(e){}
+  if(s&&s.data&&s.data.session)await onSignedIn(false);
+  else showAuth();
 }
-function banner(msg){var b=$('#banner');b.textContent=msg;b.style.display=msg?'block':'none'}
-function startLocal(msg){
-  local=true;tasks=lsLoad();loaded=true;
-  banner(msg);render();
-}
-function init(){local=true;tasks=lsLoad();loaded=true;render()}
 
 /* ---------- task logic ---------- */
 function pkey(t,d){return t.type==='daily'?dk(d):t.type==='weekly'?weekKey(d):monthKey(d)}
@@ -311,12 +380,14 @@ $('#impf').onchange=function(){
         if(i>=0)tasks[i]=t;else tasks.push(t);
       });
       lsSave();render();banner('');
+      if(sb&&!local)sb.from('tasks').upsert(arr.filter(function(t){return t&&t.id&&t.title}).map(function(t){return{id:t.id,data:t}})).then(function(r){if(r.error)cloudErr(r.error)});
     }catch(e){banner('That file is not a valid backup.')}
   };
   r.readAsText(f);this.value='';
 };
 
-document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
+document.addEventListener('visibilitychange',function(){if(!document.hidden){render();pull(false)}});
+setInterval(function(){if(!document.hidden)pull(false)},60000);
 init();
 })();
 </script>

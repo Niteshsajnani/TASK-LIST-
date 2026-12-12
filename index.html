@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <title>My Task Tracker</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--acc:#2f6f4f;--accsoft:#e3f0e8;--warn:#b4531a;--warnsoft:#fbeadd;--wait:#7a5b00;--waitsoft:#fff1c9;
@@ -59,6 +61,11 @@ textarea{min-height:64px;resize:vertical}
 .auth .form{border-radius:18px;max-width:380px;margin:16px}
 .auth p{font-size:13px;color:var(--mute);margin:0 0 6px}
 .err{color:var(--warn);font-size:13px;margin-top:10px;min-height:16px}
+nav{justify-content:flex-start;overflow-x:auto}
+nav button{flex:0 0 auto;min-width:76px}
+.item.hold{opacity:.7}
+.tools{display:flex;gap:8px;margin:0 0 6px}
+.tools .btn{flex:none;padding:8px 12px;font-size:13px}
 </style>
 </head>
 <body>
@@ -70,17 +77,19 @@ textarea{min-height:64px;resize:vertical}
   <div class="bar"><i id="barfill"></i></div>
   <div class="banner" id="banner"></div>
   <div id="list"></div>
-  <p class="note">Open this page on any device and your tasks are here, no sign-in needed. They sync automatically and are cached on each device so the page opens fast. Keep this page's link private. Back up once a month. <br><button class="link" id="exp">Download a backup</button> &nbsp;·&nbsp; <button class="link" id="imp">Restore a backup</button><input type="file" id="impf" accept=".json,application/json" class="hide"></p>
+  <p class="note">Open this page on any device and your tasks are here, no sign-in needed. They sync automatically and are cached on each device so the page opens fast. Keep this page's link private. Back up once a month. <br><button class="link" id="exp">Download a backup</button> &nbsp;·&nbsp; <button class="link" id="imp">Restore a backup</button><br>Full report: <button class="link" id="rx">Excel</button> · <button class="link" id="rw">Word</button><input type="file" id="impf" accept=".json,application/json" class="hide"></p>
 </div>
 
 <button class="fab" id="add" aria-label="Add task">+</button>
 
 <nav id="nav">
   <button data-v="today" class="on"><b>☀</b>Today</button>
+  <button data-v="summary"><b>☰</b>Summary</button>
   <button data-v="daily"><b>↻</b>Daily</button>
   <button data-v="weekly"><b>▦</b>Weekly</button>
   <button data-v="monthly"><b>◷</b>Monthly</button>
   <button data-v="followup"><b>✉</b>Follow-up</button>
+  <button data-v="completed"><b>✓</b>Completed</button>
 </nav>
 
 <div class="sheet" id="sheet">
@@ -102,11 +111,13 @@ textarea{min-height:64px;resize:vertical}
     <div id="g-fu" class="hide">
       <div class="row">
         <div><label for="f-due">Follow up on</label><input id="f-due" type="date"></div>
-        <div><label for="f-status">Status</label><select id="f-status"><option value="todo">To do</option><option value="waiting">Waiting for reply</option><option value="done">Done</option></select></div>
+        
       </div>
       <label for="f-person">Person or company</label>
       <input id="f-person" maxlength="100" placeholder="Who is this with?">
     </div>
+    <label for="f-status">Status</label>
+    <select id="f-status"><option value="pending">Pending</option><option value="done">Completed</option><option value="hold">On hold</option></select>
     <label for="f-notes">Notes (optional)</label>
     <textarea id="f-notes" maxlength="1000"></textarea>
     <div class="btns">
@@ -189,16 +200,19 @@ function isDone(t,d){
   return (t.done||[]).indexOf(pkey(t,d))>=0;
 }
 function dueToday(t,d){
+  if(t.status==='hold'||t.status==='waiting')return false;
   if(t.type==='daily')return true;
   if(t.type==='weekly'){var di=(Number(t.day)+6)%7;return di<=monIdx(d)}
   if(t.type==='monthly'){var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return d.getDate()>=Math.min(Number(t.dom)||1,last)}
   if(t.type==='followup')return t.status!=='done'&&t.due&&t.due<=dk(d);
   return false;
 }
+function stat(t,d){if(t.status==='hold'||t.status==='waiting')return 'hold';return isDone(t,d)?'done':'pending'}
 function toggle(t){
   var d=new Date(),c=Object.assign({},t);
-  if(t.type==='followup'){c.status=t.status==='done'?'todo':'done'}
+  if(t.type==='followup'){var dn=t.status==='done';c.status=dn?'pending':'done';c.doneAt=dn?null:dk(d)}
   else{
+    if(c.status==='hold'||c.status==='waiting')c.status='pending';
     var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k);
     if(i>=0)a.splice(i,1);else a.push(k);
     c.done=a.slice(-60);
@@ -221,16 +235,15 @@ function describe(t){
 /* ---------- rendering ---------- */
 function row(t,d){
   var done=isDone(t,d);
-  var it=el('div','item'+(done?' done':''));
+  var it=el('div','item'+(done?' done':'')+(stat(t,d)==='hold'?' hold':''));
   var c=el('button','chk',done?'✓':'');c.setAttribute('aria-label',done?'Mark not done':'Mark done');
   c.onclick=function(){toggle(t)};
   var b=el('div','body');b.onclick=function(){openForm(t)};
   b.appendChild(el('div','t',t.title));
   var m=el('div','meta');
-  if(t.type==='followup'&&t.status!=='done'){
-    if(t.status==='waiting')m.appendChild(el('span','tag wait','Waiting'));
-    if(t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
-  }
+  var st=stat(t,d);
+  if(st==='hold')m.appendChild(el('span','tag wait','On hold'));
+  if(t.type==='followup'&&st==='pending'&&t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
   m.appendChild(document.createTextNode(describe(t)));
   b.appendChild(m);
   it.appendChild(c);it.appendChild(b);return it;
@@ -240,34 +253,153 @@ function group(list,title,d,out){
   if(title)out.appendChild(el('h2',null,title));
   list.forEach(function(t){out.appendChild(row(t,d))});
 }
+var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-up'};
+var SL={pending:'Pending',done:'Completed',hold:'On hold'};
+var VT={today:'Tasks for Today',summary:'Summary of Pending Tasks',daily:'Daily Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',followup:'Follow-up Tasks',completed:'Completed Tasks',all:'Complete Task Report'};
+var RK={daily:0,weekly:1,monthly:2,followup:3};
+function cmp(a,b){
+  if(a.type!==b.type)return RK[a.type]-RK[b.type];
+  if(a.type==='weekly')return ((a.day+6)%7)-((b.day+6)%7);
+  if(a.type==='monthly')return a.dom-b.dom;
+  if(a.type==='followup')return (a.due||'9999').localeCompare(b.due||'9999');
+  return (a.title||'').localeCompare(b.title||'');
+}
+function secs(v,d){
+  var S=tasks.slice().sort(cmp),P=function(f){return S.filter(f)};
+  var is=function(x){return function(t){return stat(t,d)===x}},ty=function(x){return function(t){return t.type===x}};
+  var both=function(f,g){return function(t){return f(t)&&g(t)}};
+  if(v==='today'){var due=P(function(t){return dueToday(t,d)});return [{h:'To do',l:due.filter(is('pending'))},{h:'Done',l:due.filter(is('done'))}]}
+  if(v==='summary')return [{h:'Due today',l:P(both(function(t){return dueToday(t,d)},is('pending')))}].concat(['daily','weekly','monthly','followup'].map(function(x){return {h:x==='followup'?'Follow-ups':TN[x],l:P(both(ty(x),is('pending')))}}));
+  if(v==='completed')return [['daily','Daily (today)'],['weekly','Weekly (this week)'],['monthly','Monthly (this month)'],['followup','Follow-ups']].map(function(x){return {h:x[1],l:P(both(ty(x[0]),is('done')))}});
+  var out=[];
+  (v==='all'?['daily','weekly','monthly','followup']:[v]).forEach(function(x){['pending','hold','done'].forEach(function(st){out.push({h:(v==='all'?TN[x]+' · ':'')+SL[st],l:P(both(ty(x),is(st)))})})});
+  return out;
+}
+function tools(){
+  var w=el('div','tools');
+  [['xlsx','⬇ Excel'],['docx','⬇ Word']].forEach(function(x){var b=el('button','btn',x[1]);b.onclick=function(){exportView(view,x[0])};w.appendChild(b)});
+  return w;
+}
 function render(){
   var d=new Date(),out=$('#list');out.textContent='';
   $('#date').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  var sorted=tasks.slice().sort(function(a,b){return (a.title||'').localeCompare(b.title||'')});
-  var due=sorted.filter(function(t){return dueToday(t,d)});
-  var doneN=due.filter(function(t){return isDone(t,d)}).length;
+  var due=tasks.filter(function(t){return dueToday(t,d)});
+  var doneN=due.filter(function(t){return stat(t,d)==='done'}).length;
   $('#ring').textContent=due.length?(doneN+' of '+due.length+' done today'):'';
   $('#barfill').style.width=(due.length?Math.round(doneN/due.length*100):0)+'%';
-
   if(!loaded&&!tasks.length){out.appendChild(el('div','empty','Loading your tasks…'));return}
-
-  if(view==='today'){
-    var todo=due.filter(function(t){return !isDone(t,d)}),dn=due.filter(function(t){return isDone(t,d)});
-    group(todo,'To do',d,out);group(dn,'Done',d,out);
-    if(!due.length)out.appendChild(el('div','empty',tasks.length?'Nothing due today. Enjoy the free time.':'Tap + to add your first task. Try a daily habit, a weekly review, a monthly bill, or a follow-up.'));
-    else if(!todo.length)out.insertBefore(el('div','empty','All done for today 🎉'),out.firstChild);
-    return;
-  }
-  var items=sorted.filter(function(t){return t.type===view});
-  if(view==='weekly')items.sort(function(a,b){return ((a.day+6)%7)-((b.day+6)%7)});
-  if(view==='monthly')items.sort(function(a,b){return a.dom-b.dom});
-  if(view==='followup'){
-    items.sort(function(a,b){return (a.due||'9999').localeCompare(b.due||'9999')});
-    group(items.filter(function(t){return t.status!=='done'}),'Open',d,out);
-    group(items.filter(function(t){return t.status==='done'}),'Done',d,out);
-  }else group(items,null,d,out);
-  if(!items.length)out.appendChild(el('div','empty','Nothing here yet. Tap + to add one.'));
+  out.appendChild(tools());
+  var S=secs(view,d),any=false;
+  S.forEach(function(s){if(s.l.length){any=true;group(s.l,s.h,d,out)}});
+  if(view==='today'&&due.length&&!S[0].l.length)out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
+  if(!any)out.appendChild(el('div','empty',view==='today'?(tasks.length?'Nothing due today. Enjoy the free time.':'Tap + to add your first task. Try a daily habit, a weekly review, a monthly bill, or a follow-up.'):view==='summary'?'No pending tasks. Great work!':view==='completed'?'Nothing completed yet.':'Nothing here yet. Tap + to add one.'));
 }
+
+/* ---------- reports: Excel and Word ---------- */
+var STC={'Pending':['FFF1C9','7A5B00'],'Completed':['E3F0E8','2F6F4F'],'On hold':['ECECEC','555555']};
+function fd(x){if(!x)return '';var p=x.split('-');return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
+function sched(t){return t.type==='daily'?'Every day':t.type==='weekly'?'Every '+DAYS[t.day]:t.type==='monthly'?'Day '+t.dom+' of the month':fd(t.due)}
+function doneOn(t,d){
+  if(t.type==='followup')return t.doneAt?fd(t.doneAt):'Completed';
+  if(t.type==='daily')return fd(dk(d));
+  if(t.type==='weekly')return 'Week of '+fd(weekKey(d));
+  return d.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+}
+function build(v,d){
+  var dn=v==='completed',n={pending:0,done:0,hold:0};
+  tasks.forEach(function(t){n[stat(t,d)]++});
+  return {name:'tasks-'+v+'-'+dk(d),title:VT[v],done:dn,
+    sub:'Generated on '+d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'   |   '+n.pending+' pending · '+n.done+' completed · '+n.hold+' on hold',
+    cols:['No.','Task','Type','Schedule / Due','Person / Company',dn?'Completed on':'Status','Notes'],
+    secs:secs(v,d).map(function(s){return {h:s.h,rows:s.l.map(function(t,i){return [i+1,t.title,TN[t.type],sched(t),t.person||'',dn?doneOn(t,d):SL[stat(t,d)],t.notes||'']})}})};
+}
+function saveBlob(bl,name){
+  var u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},3000);
+}
+function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function toCsv(b){
+  var L=[b.title,b.sub,''],q=function(x){return '"'+String(x).replace(/"/g,'""')+'"'};
+  b.secs.forEach(function(s){L.push(s.h);L.push(b.cols.map(q).join(','));s.rows.forEach(function(r){L.push(r.map(q).join(','))});L.push('')});
+  saveBlob(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'}),b.name+'.csv');
+}
+async function toXlsx(b){
+  if(!window.ExcelJS)return toCsv(b);
+  var wb=new ExcelJS.Workbook();wb.creator='My Tasks';
+  var ws=wb.addWorksheet(b.title.slice(0,31),{views:[{showGridLines:false}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  [6,44,13,26,22,18,42].forEach(function(w,i){ws.getColumn(i+1).width=w});
+  var G='FF2F6F4F',th={style:'thin',color:{argb:'FFD5DAD7'}},bd={top:th,left:th,bottom:th,right:th};
+  function band(text,sz,fill,color,bold,h){
+    var r=ws.addRow([text]);ws.mergeCells(r.number,1,r.number,7);var c=r.getCell(1);
+    c.font={name:'Calibri',size:sz,bold:bold,color:{argb:color}};
+    if(fill)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:fill}};
+    c.alignment={vertical:'middle',indent:1};r.height=h;return r;
+  }
+  band(b.title,20,G,'FFFFFFFF',true,38);
+  band(b.sub,11,'FFEAF3EE','FF3C4A42',false,22);
+  b.secs.forEach(function(s){
+    if(!s.rows.length&&b.secs.length>1)return;
+    ws.addRow([]);
+    var h=band(s.h+'  ('+s.rows.length+')',13,null,G,true,26);
+    for(var i=1;i<=7;i++)h.getCell(i).border={bottom:{style:'medium',color:{argb:G}}};
+    if(!s.rows.length){var e=band('No tasks in this section.',11,null,'FF777777',false,20);e.getCell(1).font.italic=true;return}
+    var hr=ws.addRow(b.cols);hr.height=24;
+    hr.eachCell(function(c){c.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:G}};c.border=bd;c.alignment={vertical:'middle',horizontal:'center',wrapText:true}});
+    s.rows.forEach(function(vals,k){
+      var r=ws.addRow(vals);
+      r.eachCell({includeEmpty:true},function(c,col){
+        c.border=bd;c.font={name:'Calibri',size:11};
+        c.alignment={vertical:'top',wrapText:true,horizontal:col===1?'center':'left'};
+        if(k%2)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF3F7F4'}};
+        var sc=col===6&&!b.done&&STC[c.value];
+        if(sc){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+sc[0]}};c.font={name:'Calibri',size:11,bold:true,color:{argb:'FF'+sc[1]}};c.alignment={vertical:'top',horizontal:'center'}}
+      });
+    });
+  });
+  ws.headerFooter={oddFooter:'&LMy Tasks&CPage &P of &N&R&D'};
+  var buf=await wb.xlsx.writeBuffer();
+  saveBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),b.name+'.xlsx');
+}
+function toDoc(b){
+  var h='<html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial}h1{color:#2F6F4F}h2{color:#2F6F4F;margin-top:18pt}table{border-collapse:collapse;width:100%}th{background:#2F6F4F;color:#fff}td,th{border:1px solid #D5DAD7;padding:4pt;font-size:10pt}</style></head><body><h1>'+esc(b.title)+'</h1><p>'+esc(b.sub)+'</p>';
+  b.secs.forEach(function(s){
+    h+='<h2>'+esc(s.h)+' ('+s.rows.length+')</h2>';
+    if(!s.rows.length){h+='<p><i>No tasks in this section.</i></p>';return}
+    h+='<table><tr>'+b.cols.map(function(c){return '<th>'+esc(c)+'</th>'}).join('')+'</tr>';
+    s.rows.forEach(function(r){h+='<tr>'+r.map(function(v){return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'});
+    h+='</table>';
+  });
+  saveBlob(new Blob([h+'</body></html>'],{type:'application/msword'}),b.name+'.doc');
+}
+async function toDocx(b){
+  var D=window.docx;if(!D)return toDoc(b);
+  var G='2F6F4F',W=[600,4200,1300,2300,2200,1500,2938],bc={style:D.BorderStyle.SINGLE,size:4,color:'D5DAD7'};
+  var P=function(t,o){o=o||{};return new D.Paragraph({spacing:{before:o.b||0,after:o.a||0},alignment:o.al,border:o.bd,children:[new D.TextRun({text:String(t),bold:o.bold,italics:o.it,size:o.sz||20,color:o.c||'222222',font:'Calibri'})]})};
+  var cell=function(t,i,o){o=o||{};return new D.TableCell({width:{size:W[i],type:D.WidthType.DXA},shading:o.f?{type:D.ShadingType.CLEAR,color:'auto',fill:o.f}:undefined,margins:{top:70,bottom:70,left:100,right:100},verticalAlign:D.VerticalAlign.CENTER,children:[P(t,{bold:o.bold,c:o.c,sz:19,al:o.al})]})};
+  var ch=[P(b.title,{bold:true,sz:44,c:G,a:60}),P(b.sub,{sz:21,c:'5A6660',a:200,bd:{bottom:{style:D.BorderStyle.SINGLE,size:12,color:G,space:6}}})];
+  b.secs.forEach(function(s){
+    if(!s.rows.length&&b.secs.length>1)return;
+    ch.push(P(s.h+'  ('+s.rows.length+')',{bold:true,sz:28,c:G,b:300,a:100}));
+    if(!s.rows.length){ch.push(P('No tasks in this section.',{it:true,c:'777777'}));return}
+    var rows=[new D.TableRow({tableHeader:true,children:b.cols.map(function(c,i){return cell(c,i,{f:G,c:'FFFFFF',bold:true})})})];
+    s.rows.forEach(function(r,k){rows.push(new D.TableRow({cantSplit:true,children:r.map(function(v,i){
+      var o={f:k%2?'F3F7F4':undefined,al:i===0?D.AlignmentType.CENTER:undefined},sc=i===5&&!b.done&&STC[v];
+      if(sc){o.f=sc[0];o.c=sc[1];o.bold=true}
+      return cell(v,i,o)})}))});
+    ch.push(new D.Table({width:{size:15038,type:D.WidthType.DXA},columnWidths:W,borders:{top:bc,bottom:bc,left:bc,right:bc,insideHorizontal:bc,insideVertical:bc},rows:rows}));
+  });
+  var doc=new D.Document({creator:'My Tasks',title:b.title,sections:[{
+    properties:{page:{size:{orientation:D.PageOrientation.LANDSCAPE},margin:{top:900,bottom:900,left:900,right:900}}},
+    footers:{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({children:['My Tasks   |   Page ',D.PageNumber.CURRENT,' of ',D.PageNumber.TOTAL_PAGES],size:16,color:'777777'})]})]})},
+    children:ch}]});
+  saveBlob(await D.Packer.toBlob(doc),b.name+'.docx');
+}
+async function exportView(v,kind){
+  try{var b=build(v,new Date());if(kind==='xlsx')await toXlsx(b);else await toDocx(b)}
+  catch(e){banner('Could not create the file: '+((e&&e.message)||'unknown error'))}
+}
+$('#rx').onclick=function(){exportView('all','xlsx')};
+$('#rw').onclick=function(){exportView('all','docx')};
 
 /* ---------- form ---------- */
 function syncGroups(){
@@ -284,7 +416,7 @@ function openForm(t){
   $('#f-day').value=t&&t.day!=null?t.day:1;
   $('#f-dom').value=t&&t.dom?t.dom:1;
   $('#f-due').value=t&&t.due?t.due:dk(new Date());
-  $('#f-status').value=t&&t.status?t.status:'todo';
+  $('#f-status').value=t?stat(t,new Date()):'pending';
   $('#f-person').value=t&&t.person?t.person:'';
   $('#f-notes').value=t&&t.notes?t.notes:'';
   $('#f-del').classList.toggle('hide',!t);
@@ -313,7 +445,10 @@ $('#f-save').onclick=function(){
     created:editing?editing.created:Date.now()};
   if(ty==='weekly')t.day=Number($('#f-day').value);
   if(ty==='monthly')t.dom=Math.min(31,Math.max(1,Number($('#f-dom').value)||1));
-  if(ty==='followup'){t.due=$('#f-due').value||dk(new Date());t.status=$('#f-status').value;t.person=$('#f-person').value.trim()}
+  if(ty==='followup'){t.due=$('#f-due').value||dk(new Date());t.person=$('#f-person').value.trim()}
+  var st=$('#f-status').value;
+  if(ty==='followup'){t.status=st;t.doneAt=st==='done'?((editing&&editing.doneAt)||dk(new Date())):null}
+  else{var k=pkey({type:ty},new Date());t.done=t.done.filter(function(x){return x!==k});if(st==='done')t.done.push(k);t.status=st==='hold'?'hold':'pending'}
   save(t);closeForm();
 };
 

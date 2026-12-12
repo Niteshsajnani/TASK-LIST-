@@ -4,11 +4,18 @@
 <meta charset="utf-8">
 <title>My Task Tracker</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6f4f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Tasks">
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e4e2da;--acc:#2f6f4f;--accsoft:#e3f0e8;--warn:#b4531a;--warnsoft:#fbeadd;--wait:#7a5b00;--waitsoft:#fff1c9;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -97,6 +104,27 @@ body{padding-bottom:40px}
 .daybtn .cnt{color:var(--mute);font-size:13px;white-space:nowrap}
 .daybtn.open{border-color:var(--acc)}
 .daypanel{padding:2px 2px 10px}
+.hact{display:flex;gap:8px;align-items:center}
+.addbtn.ghost{background:var(--accsoft);color:var(--acc)}
+.wrap{padding:10px 12px}
+h1{font-size:18px}
+.date{font-size:12px;margin-top:0}
+header{margin-bottom:6px}
+.addbtn{padding:7px 12px;font-size:14px}
+.item{padding:6px 10px;margin-bottom:4px;gap:8px;border-radius:9px;align-items:center}
+.chk{width:22px;height:22px;font-size:13px;margin-top:0;border-width:2px}
+.no{width:20px;font-size:12px;padding-top:0}
+.body{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.t{font-size:14px}
+.meta{font-size:11.5px;margin-top:0}
+.tag{font-size:10.5px;padding:1px 6px;margin-right:4px}
+h2{margin:12px 0 5px;font-size:12px;display:flex;justify-content:space-between;align-items:center}
+.mini{background:none;border:1px solid var(--line);color:var(--mute);font:inherit;font-size:11px;padding:2px 8px;border-radius:7px;cursor:pointer;text-transform:none;letter-spacing:0}
+.tools{margin:0 0 2px}
+.tools .btn{padding:5px 10px;font-size:12px}
+.empty{padding:20px 10px}
+.sb button{padding:6px 2px}
+.daybtn{padding:9px 12px;font-size:14px;margin-top:5px}
 </style>
 </head>
 <body>
@@ -105,11 +133,9 @@ body{padding-bottom:40px}
 <div class="wrap">
   <header>
     <div><h1>My Tasks</h1><div class="date" id="date"></div></div>
-    <button class="addbtn" id="add">+ Add task</button>
+    <div class="hact"><button class="addbtn ghost hide" id="inst">⬇ Install app</button><button class="addbtn" id="add">+ Add task</button></div>
   </header>
-  <div class="ring" id="ring"></div>
-  <div class="bar"><i id="barfill"></i></div>
-  <div class="banner" id="banner"></div>
+    <div class="banner" id="banner"></div>
   <div id="list"></div>
   
 </div>
@@ -128,9 +154,9 @@ body{padding-bottom:40px}
     <div id="g-newcat" class="hide"><label for="f-newcat">New category name</label>
       <input id="f-newcat" maxlength="40" placeholder="e.g. Appointments, Bills, Errands"></div>
     <div id="g-day" class="hide"><label for="f-day">Day of the week</label>
-      <select id="f-day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option><option value="">No specific day</option></select></div>
+      <select id="f-day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></div>
     <div id="g-dom" class="hide"><label for="f-dom">Day of the month</label>
-      <input id="f-dom" type="number" min="1" max="31" value="1" placeholder="Leave empty for no date"></div>
+      <input id="f-dom" type="number" min="1" max="31" value="1" placeholder="1 to 31"></div>
     <div id="g-fu" class="hide">
       <div class="row">
         <div><label for="f-due">Date</label><input id="f-due" type="date"><label class="nd"><input type="checkbox" id="f-nodate"> No date</label></div>
@@ -232,13 +258,18 @@ function dueToday(t,d){
   return false;
 }
 function stat(t,d){if(t.status==='hold'||t.status==='waiting')return 'hold';return isDone(t,d)?'done':'pending'}
+function cdate(t,d){
+  if(t.type==='weekly'&&t.day!=null){var p=weekKey(d).split('-');return dk(new Date(p[0],p[1]-1,Number(p[2])+((t.day+6)%7)))}
+  if(t.type==='monthly'&&t.dom){var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return dk(new Date(d.getFullYear(),d.getMonth(),Math.min(t.dom,last)))}
+  return dk(d);
+}
 function toggle(t){
   var d=new Date(),c=Object.assign({},t);
   if(one(t)){var dn=t.status==='done';c.status=dn?'pending':'done';c.doneAt=dn?null:dk(d)}
   else{
     if(c.status==='hold'||c.status==='waiting')c.status='pending';
     var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k),lg=Object.assign({},t.dlog||{});
-    if(i>=0){a.splice(i,1);delete lg[k]}else{a.push(k);lg[k]=dk(d)}
+    if(i>=0){a.splice(i,1);delete lg[k]}else{a.push(k);lg[k]=cdate(t,d)}
     c.done=a.slice(-60);
     var ks=Object.keys(lg).sort(function(x,y){return lg[x]<lg[y]?-1:lg[x]>lg[y]?1:0});
     while(ks.length>400)delete lg[ks.shift()];
@@ -274,14 +305,14 @@ function row(t,d,n,ro){
   if(!ro){var c=el('button','chk',done?'✓':'');c.setAttribute('aria-label',done?'Mark not done':'Mark done');c.onclick=function(){toggle(t)};it.appendChild(c)}
   return it;
 }
-function group(list,title,d,out,ro){
+function group(list,title,d,out,ro,dl){
   if(!list.length)return;
-  if(title)out.appendChild(el('h2',null,title));
+  if(title){var h=el('h2',null,title);if(dl){var pb=el('button','mini','⬇ PDF');pb.onclick=dl;h.appendChild(pb)}out.appendChild(h)}
   list.forEach(function(t,i){out.appendChild(row(t,d,i+1,ro))});
 }
 var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-up',dated:'Specific date'};
 var SL={pending:'Pending',done:'Completed',hold:'On hold'};
-var VT={summary:'Summary of Pending Tasks',daily:'Tasks for Today',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
+var VT={summary:'Summary of Pending Tasks',daily:'Daily Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
 function vtitle(v){return v.indexOf('cat:')===0?v.slice(4)+' Tasks':VT[v]}
 var RK={daily:0,weekly:1,monthly:2};
 function cmp(a,b){
@@ -334,14 +365,13 @@ function secs(v,d){
   };
   var rec=function(ty,name){return [{h:name,l:P(function(t){return t.type===ty&&!hold(t)})},{h:'On hold',l:P(function(t){return t.type===ty&&hold(t)})}]};
   if(v==='summary'){
-    var r=[{h:'Due today',l:P(function(t){return dueToday(t,d)&&pend(t)})},
-      {h:'Due weekly',l:P(function(t){return t.type==='weekly'&&pend(t)})},
-      {h:'Due monthly',l:P(function(t){return t.type==='monthly'&&pend(t)})},
-      {h:'Follow-ups',l:P(function(t){return isFU(t)&&pend(t)&&!dueToday(t,d)})}];
-    CS.forEach(function(c){r.push({h:c,l:P(function(t){return inCat(t,c)&&pend(t)&&!dueToday(t,d)})})});
+    var all=function(ty){return P(function(t){return t.type===ty})};
+    var r=[{h:'Daily',l:all('daily')},{h:'Weekly',l:all('weekly')},{h:'Monthly',l:all('monthly')},
+      {h:'Follow-ups',l:P(function(t){return isFU(t)&&!done(t)})}];
+    CS.forEach(function(c){r.push({h:c,l:P(function(t){return inCat(t,c)&&!done(t)})})});
     return r;
   }
-  if(v==='daily')return [{h:'Today',l:P(function(t){return (t.type==='daily'||dueToday(t,d))&&!hold(t)})},{h:'On hold',l:P(function(t){return t.type==='daily'&&hold(t)})}];
+  if(v==='daily')return rec('daily','Daily');
   if(v==='weekly')return rec('weekly','Weekly');
   if(v==='monthly')return rec('monthly','Monthly');
   if(v==='followup')return oneSecs(P(isFU));
@@ -378,7 +408,7 @@ function tools(){
 }
 function renderNav(){
   var nv=$('#nav');nv.textContent='';
-  var items=[['summary','☰','Summary'],['daily','☀','Today'],['weekly','▦','Weekly'],['monthly','◷','Monthly'],['followup','✉','Follow-ups']];
+  var items=[['summary','☰','Summary'],['daily','↻','Daily'],['weekly','▦','Weekly'],['monthly','◷','Monthly'],['followup','✉','Follow-ups']];
   cats().forEach(function(c){items.push(['cat:'+c,'◆',c])});
   items.push(['completed','✓','Completed']);items.push(['report','▤','Report']);
   if(!items.some(function(i){return i[0]===view}))view='summary';
@@ -389,15 +419,11 @@ function renderNav(){
     nv.appendChild(b);
   });
 }
-var EMPTY={report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'Nothing due today. Tap "+ Add task" to add a daily task.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
+var EMPTY={report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'No daily tasks yet. Tap "+ Add task" to add one.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
 function render(){
   var d=new Date(),out=$('#list');out.textContent='';
   renderNav();
   $('#date').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  var due=tasks.filter(function(t){return dueToday(t,d)});
-  var doneN=due.filter(function(t){return stat(t,d)==='done'}).length;
-  $('#ring').textContent=due.length?(doneN+' of '+due.length+' done today'):'';
-  $('#barfill').style.width=(due.length?Math.round(doneN/due.length*100):0)+'%';
   if(!loaded&&!tasks.length){out.appendChild(el('div','empty','Loading your tasks…'));return}
   out.appendChild(tools());
   if(view==='report')out.appendChild(rangeBar());
@@ -424,9 +450,9 @@ function render(){
   S.forEach(function(s){
     if(s.day){any=true;if(s.day!==cur){cur=s.day;out.appendChild(el('h3','dayh',fdl(s.day)+' · '+(tot[s.day]?tot[s.day]+' completed':'nothing completed')))}}
     if(!s.l.length)return;any=true;
-    group(s.l,s.h+' ('+s.l.length+')',d,out,!!s.day);
+    group(s.l,s.h+' ('+s.l.length+')',d,out,!!s.day,s.day?null:function(){exportView(view,'pdf',s.h)});
   });
-  if(view==='daily'&&due.length&&!S[0].l.some(function(t){return stat(t,d)==='pending'}))out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
+  if(view==='daily'&&S[0].l.length&&!S[0].l.some(function(t){return stat(t,d)==='pending'}))out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
   if(!any)out.appendChild(el('div','empty',EMPTY[view]||'No tasks in this category yet.'));
 }
 
@@ -440,13 +466,13 @@ function doneOn(t,d){
   if(t.type==='weekly')return 'Week of '+fd(weekKey(d));
   return d.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
 }
-function build(v,d){
+function build(v,d,only){
   var dn=v==='completed'||v==='report',n={pending:0,done:0,hold:0};
   tasks.forEach(function(t){n[stat(t,d)]++});
-  return {name:'tasks-'+v.replace(/[^a-z0-9]+/gi,'-')+'-'+dk(d),title:vtitle(v),done:dn,
+  return {name:'tasks-'+(only||v).replace(/[^a-z0-9]+/gi,'-')+'-'+dk(d),title:only||vtitle(v),done:dn,
     sub:'Generated on '+d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'   |   '+n.pending+' pending · '+n.done+' completed · '+n.hold+' on hold',
     cols:['No.','Task','Type','Schedule / Due','Person / Company',dn?'Completed on':'Status','Notes'],
-    secs:secs(v,d).map(function(s){return {h:(s.day?fd(s.day)+' · ':'')+s.h,rows:s.l.map(function(t,i){return [i+1,t.title,tname(t),sched(t),t.person||'',dn?(s.day?fd(s.day):doneOn(t,d)):(stat(t,d)==='done'&&!one(t)?'Done':SL[stat(t,d)]),t.notes||'']})}})};
+    secs:secs(v,d).filter(function(s){return !only||s.h===only}).map(function(s){return {h:(s.day?fd(s.day)+' · ':'')+s.h,rows:s.l.map(function(t,i){return [i+1,t.title,tname(t),sched(t),t.person||'',dn?(s.day?fd(s.day):doneOn(t,d)):(stat(t,d)==='done'&&!one(t)?'Done':SL[stat(t,d)]),t.notes||'']})}})};
 }
 function saveBlob(bl,name){
   var u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name;
@@ -529,33 +555,29 @@ async function toDocx(b){
     children:ch}]});
   saveBlob(await D.Packer.toBlob(doc),b.name+'.docx');
 }
-function hx(h){return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
 function toPdf(b){
   var J=window.jspdf&&window.jspdf.jsPDF;
   if(!J){banner('The PDF tool did not load. Check your internet connection and try again.');return}
-  var doc=new J({orientation:'landscape',unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),G=hx('2F6F4F');
-  doc.setFillColor(G[0],G[1],G[2]);doc.rect(0,0,W,64,'F');
-  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(22);doc.text(b.title,36,40);
-  doc.setTextColor(90,102,96);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(b.sub,36,86);
-  var y=112;
+  var doc=new J({orientation:'landscape',unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
+  doc.setTextColor(0,0,0);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(b.title,40,46);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(b.sub,40,62);
+  var y=86;
   b.secs.forEach(function(s){
     if(!s.rows.length&&b.secs.length>1)return;
-    if(y>H-100){doc.addPage();y=44}
-    doc.setTextColor(G[0],G[1],G[2]);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(s.h+'  ('+s.rows.length+')',36,y);
-    if(!s.rows.length){doc.setTextColor(119,119,119);doc.setFont('helvetica','italic');doc.setFontSize(10);doc.text('No tasks in this section.',36,y+18);y+=44;return}
-    doc.autoTable({startY:y+8,head:[b.cols],body:s.rows.map(function(r){return r.map(String)}),theme:'grid',margin:{left:36,right:36},
-      styles:{fontSize:9,cellPadding:5,lineColor:[213,218,215],lineWidth:.5,textColor:[34,34,34]},
-      headStyles:{fillColor:G,textColor:[255,255,255],halign:'center'},alternateRowStyles:{fillColor:[243,247,244]},
-      columnStyles:{0:{halign:'center',cellWidth:34},2:{cellWidth:72},5:{halign:'center',cellWidth:82}},
-      didParseCell:function(h){if(h.section==='body'&&h.column.index===5&&!b.done){var c=STC[h.cell.raw];if(c){h.cell.styles.fillColor=hx(c[0]);h.cell.styles.textColor=hx(c[1]);h.cell.styles.fontStyle='bold'}}}});
-    y=doc.lastAutoTable.finalY+28;
+    if(y>H-90){doc.addPage();y=46}
+    doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(s.h+' ('+s.rows.length+')',40,y);
+    if(!s.rows.length){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('No tasks.',40,y+14);y+=34;return}
+    doc.autoTable({startY:y+6,head:[b.cols],body:s.rows.map(function(r){return r.map(String)}),theme:'grid',margin:{left:40,right:40},
+      styles:{fontSize:8.5,cellPadding:3,lineColor:[170,170,170],lineWidth:.4,textColor:[0,0,0]},
+      headStyles:{fillColor:[235,235,235],textColor:[0,0,0],fontStyle:'bold'},columnStyles:{0:{cellWidth:28,halign:'center'}}});
+    y=doc.lastAutoTable.finalY+22;
   });
   var n=doc.getNumberOfPages();
-  for(var i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(119,119,119);doc.text('My Tasks   |   Page '+i+' of '+n,W/2,H-18,{align:'center'})}
+  for(var i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(0,0,0);doc.text('Page '+i+' of '+n,W/2,H-18,{align:'center'})}
   doc.save(b.name+'.pdf');
 }
-async function exportView(v,kind){
-  try{var b=build(v,new Date());if(kind==='xlsx')await toXlsx(b);else if(kind==='pdf')toPdf(b);else await toDocx(b)}
+async function exportView(v,kind,only){
+  try{var b=build(v,new Date(),only);if(kind==='xlsx')await toXlsx(b);else if(kind==='pdf')toPdf(b);else await toDocx(b)}
   catch(e){banner('Could not create the file: '+((e&&e.message)||'unknown error'))}
 }
 
@@ -586,7 +608,7 @@ function openForm(t){
   buildTypes();
   $('#f-type').value=t?(t.type==='custom'?'cat:'+t.cat:t.type==='dated'?'followup':t.type):(view.indexOf('cat:')===0?view:(['weekly','monthly','followup'].indexOf(view)>=0?view:'daily'));
   $('#f-newcat').value='';$('#f-err').textContent='';
-  $('#f-day').value=t?(t.day==null?'':t.day):1;
+  $('#f-day').value=t&&t.day!=null?t.day:1;
   $('#f-dom').value=t?(t.dom||''):1;
   $('#f-due').value=t&&t.due?t.due:dk(new Date());
   $('#f-nodate').checked=!!t&&one(t)&&!t.due;$('#f-due').disabled=$('#f-nodate').checked;
@@ -630,7 +652,7 @@ $('#f-save').onclick=function(){
     created:editing?editing.created:Date.now()};
   if(cat)t.cat=cat;
   if(ty==='weekly')t.day=$('#f-day').value===''?null:Number($('#f-day').value);
-  if(ty==='monthly'){var dm=Number($('#f-dom').value);t.dom=dm>=1?Math.min(31,Math.floor(dm)):null}
+  if(ty==='monthly'){var dm=Number($('#f-dom').value);if(!(dm>=1)){er.textContent='Choose the day of the month (1 to 31).';return}t.dom=Math.min(31,Math.floor(dm))}
   var st=$('#f-status').value;
   if(oneT(ty)){
     t.due=$('#f-nodate').checked?'':($('#f-due').value||dk(new Date()));
@@ -644,6 +666,16 @@ $('#f-save').onclick=function(){
 /* ---------- nav, backup ---------- */
 document.addEventListener('visibilitychange',function(){if(!document.hidden){render();pull()}});
 setInterval(function(){if(!document.hidden)pull()},60000);
+var deferred=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;$('#inst').classList.remove('hide')});
+window.addEventListener('appinstalled',function(){deferred=null;$('#inst').classList.add('hide')});
+var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone;
+if(ios)$('#inst').classList.remove('hide');
+$('#inst').onclick=async function(){
+  if(deferred){deferred.prompt();try{await deferred.userChoice}catch(x){}deferred=null;$('#inst').classList.add('hide');return}
+  if(ios)banner('To install on iPhone or iPad: tap the Share button in Safari, then choose "Add to Home Screen".');
+};
+if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 init();
 })();
 </script>

@@ -33,7 +33,9 @@ nav button.on{color:var(--acc);background:var(--accsoft);font-weight:600}
 .item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start}
 .chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--mute);background:none;flex:none;cursor:pointer;color:#fff;font-size:15px;line-height:1;padding:0;margin-top:1px}
 .item.done .chk{background:var(--acc);border-color:var(--acc)}
-.item.done .t{text-decoration:line-through;color:var(--mute)}
+.item.done .t{color:var(--mute)}
+.no{width:24px;flex:none;text-align:right;color:var(--mute);font-size:13px;font-weight:600;padding-top:3px}
+.dayh{font-size:16px;margin:28px 0 2px;padding-bottom:5px;border-bottom:2px solid var(--acc);color:var(--ink)}
 .body{flex:1;min-width:0;cursor:pointer}
 .t{font-size:16px;overflow-wrap:anywhere}
 .meta{font-size:12.5px;color:var(--mute);margin-top:3px;overflow-wrap:anywhere}
@@ -223,9 +225,12 @@ function toggle(t){
   if(one(t)){var dn=t.status==='done';c.status=dn?'pending':'done';c.doneAt=dn?null:dk(d)}
   else{
     if(c.status==='hold'||c.status==='waiting')c.status='pending';
-    var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k);
-    if(i>=0)a.splice(i,1);else a.push(k);
+    var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k),lg=Object.assign({},t.dlog||{});
+    if(i>=0){a.splice(i,1);delete lg[k]}else{a.push(k);lg[k]=dk(d)}
     c.done=a.slice(-60);
+    var ks=Object.keys(lg).sort(function(x,y){return lg[x]<lg[y]?-1:lg[x]>lg[y]?1:0});
+    while(ks.length>400)delete lg[ks.shift()];
+    c.dlog=lg;
   }
   save(c);
 }
@@ -243,29 +248,28 @@ function describe(t){
 }
 
 /* ---------- rendering ---------- */
-function row(t,d){
-  var done=isDone(t,d);
-  var it=el('div','item'+(done?' done':'')+(stat(t,d)==='hold'?' hold':''));
-  var c=el('button','chk',done?'✓':'');c.setAttribute('aria-label',done?'Mark not done':'Mark done');
-  c.onclick=function(){toggle(t)};
+function row(t,d,n,ro){
+  var done=isDone(t,d),st=stat(t,d);
+  var it=el('div','item'+(done?' done':'')+(st==='hold'?' hold':''));
+  it.appendChild(el('div','no',String(n)));
   var b=el('div','body');b.onclick=function(){openForm(t)};
   b.appendChild(el('div','t',t.title));
   var m=el('div','meta');
-  var st=stat(t,d);
   if(st==='hold')m.appendChild(el('span','tag wait','On hold'));
   if(one(t)&&st==='pending'&&t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
   m.appendChild(document.createTextNode(describe(t)));
-  b.appendChild(m);
-  it.appendChild(c);it.appendChild(b);return it;
+  b.appendChild(m);it.appendChild(b);
+  if(!ro){var c=el('button','chk',done?'✓':'');c.setAttribute('aria-label',done?'Mark not done':'Mark done');c.onclick=function(){toggle(t)};it.appendChild(c)}
+  return it;
 }
-function group(list,title,d,out){
+function group(list,title,d,out,ro){
   if(!list.length)return;
   if(title)out.appendChild(el('h2',null,title));
-  list.forEach(function(t){out.appendChild(row(t,d))});
+  list.forEach(function(t,i){out.appendChild(row(t,d,i+1,ro))});
 }
 var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-up',dated:'Specific date'};
 var SL={pending:'Pending',done:'Completed',hold:'On hold'};
-var VT={summary:'Summary of Pending Tasks',daily:'Tasks Due Today',weekly:'Tasks Due This Week',monthly:'Tasks Due This Month',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
+var VT={summary:'Summary of Pending Tasks',daily:'Tasks for Today',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
 function vtitle(v){return v.indexOf('cat:')===0?v.slice(4)+' Tasks':VT[v]}
 var RK={daily:0,weekly:1,monthly:2};
 function cmp(a,b){
@@ -283,27 +287,48 @@ function cats(){
 function inCat(t,n){return t.type==='custom'&&!!t.cat&&t.cat.toLowerCase()===n.toLowerCase()}
 function isFU(t){return t.type==='followup'||t.type==='dated'}
 function tname(t){return t.type==='custom'?(t.cat||'Category'):isFU(t)?'Follow-up':TN[t.type]}
+function catLabel(t){return t.type==='daily'?'Daily':t.type==='weekly'?'Weekly':t.type==='monthly'?'Monthly':t.type==='custom'?(t.cat||'Category'):'Follow-ups'}
+function compDates(t){
+  if(one(t))return t.status==='done'&&t.doneAt?[t.doneAt]:[];
+  var m=t.dlog||{},o=[];
+  Object.keys(m).forEach(function(k){o.push(m[k])});
+  (t.done||[]).forEach(function(k){if(!(k in m)&&(t.type==='daily'||t.type==='weekly'))o.push(k)});
+  return o.filter(function(x,i){return o.indexOf(x)===i});
+}
+function fdl(x){var p=x.split('-');return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
 function secs(v,d){
   var S=tasks.slice().sort(cmp),T=dk(d),CS=cats();
   var P=function(f){return S.filter(f)},is=function(t,x){return stat(t,d)===x};
   var pend=function(t){return is(t,'pending')},hold=function(t){return is(t,'hold')},done=function(t){return is(t,'done')};
   var oneSecs=function(set){
     var pe=set.filter(pend);
-    return [{h:'Overdue',l:pe.filter(function(t){return t.due&&t.due<T})},{h:'Due today',l:pe.filter(function(t){return t.due===T})},{h:'Upcoming',l:pe.filter(function(t){return !t.due||t.due>T})},{h:'On hold',l:set.filter(hold)}];
+    return [{h:'Overdue',l:pe.filter(function(t){return t.due&&t.due<T})},{h:'Today',l:pe.filter(function(t){return t.due===T})},{h:'Upcoming',l:pe.filter(function(t){return !t.due||t.due>T})},{h:'On hold',l:set.filter(hold)}];
   };
   var rec=function(ty,name){return [{h:name,l:P(function(t){return t.type===ty&&!hold(t)})},{h:'On hold',l:P(function(t){return t.type===ty&&hold(t)})}]};
   if(v==='summary'){
-    var r=[{h:'Due today',l:P(function(t){return dueToday(t,d)&&pend(t)})},
-      {h:'Due this week',l:P(function(t){return t.type==='weekly'&&pend(t)})},
-      {h:'Due this month',l:P(function(t){return t.type==='monthly'&&pend(t)})},
+    var r=[{h:'Today',l:P(function(t){return dueToday(t,d)&&pend(t)})},
+      {h:'Weekly',l:P(function(t){return t.type==='weekly'&&pend(t)})},
+      {h:'Monthly',l:P(function(t){return t.type==='monthly'&&pend(t)})},
       {h:'Follow-ups',l:P(function(t){return isFU(t)&&pend(t)&&!dueToday(t,d)})}];
     CS.forEach(function(c){r.push({h:c,l:P(function(t){return inCat(t,c)&&pend(t)&&!dueToday(t,d)})})});
     return r;
   }
-  if(v==='daily')return [{h:'Due today',l:P(function(t){return (t.type==='daily'||dueToday(t,d))&&!hold(t)})},{h:'On hold',l:P(function(t){return t.type==='daily'&&hold(t)})}];
-  if(v==='weekly')return rec('weekly','Due this week');
-  if(v==='monthly')return rec('monthly','Due this month');
+  if(v==='daily')return [{h:'Today',l:P(function(t){return (t.type==='daily'||dueToday(t,d))&&!hold(t)})},{h:'On hold',l:P(function(t){return t.type==='daily'&&hold(t)})}];
+  if(v==='weekly')return rec('weekly','Weekly');
+  if(v==='monthly')return rec('monthly','Monthly');
   if(v==='followup')return oneSecs(P(isFU));
+  if(v==='report'){
+    var ev={};
+    tasks.forEach(function(t){compDates(t).forEach(function(x){(ev[x]=ev[x]||[]).push(t)})});
+    var order=['Daily','Weekly','Monthly','Follow-ups'].concat(CS),r3=[];
+    Object.keys(ev).sort().reverse().slice(0,60).forEach(function(x){
+      order.forEach(function(c){
+        var l=ev[x].filter(function(t){return catLabel(t).toLowerCase()===c.toLowerCase()}).sort(cmp);
+        if(l.length)r3.push({day:x,h:c,l:l});
+      });
+    });
+    return r3;
+  }
   if(v==='completed'){
     var r2=[{h:'Follow-ups',l:P(function(t){return isFU(t)&&done(t)})}];
     CS.forEach(function(c){r2.push({h:c,l:P(function(t){return inCat(t,c)&&done(t)})})});
@@ -325,18 +350,18 @@ function tools(){
 }
 function renderNav(){
   var nv=$('#nav');nv.textContent='';
-  var items=[['summary','☰','Summary'],['daily','☀','Due Today'],['weekly','▦','Due This Week'],['monthly','◷','Due This Month'],['followup','✉','Follow-ups']];
+  var items=[['summary','☰','Summary'],['daily','☀','Today'],['weekly','▦','Weekly'],['monthly','◷','Monthly'],['followup','✉','Follow-ups']];
   cats().forEach(function(c){items.push(['cat:'+c,'◆',c])});
-  items.push(['completed','✓','Completed']);
+  items.push(['report','▤','Report']);items.push(['completed','✓','Completed']);
   if(!items.some(function(i){return i[0]===view}))view='summary';
   items.forEach(function(it){
-    var b=el('button',(it[0]===view?'on':'')+(it[0]==='completed'?' sep':''));
+    var b=el('button',(it[0]===view?'on':'')+(it[0]==='report'?' sep':''));
     b.appendChild(el('b',null,it[1]));b.appendChild(document.createTextNode(it[2]));
     b.onclick=function(){view=it[0];render();window.scrollTo(0,0)};
     nv.appendChild(b);
   });
 }
-var EMPTY={summary:'No pending tasks. Great work!',daily:'Nothing due today. Tap "+ Add task" to add a daily task.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
+var EMPTY={report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'Nothing due today. Tap "+ Add task" to add a daily task.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
 function render(){
   var d=new Date(),out=$('#list');out.textContent='';
   renderNav();
@@ -348,7 +373,12 @@ function render(){
   if(!loaded&&!tasks.length){out.appendChild(el('div','empty','Loading your tasks…'));return}
   out.appendChild(tools());
   var S=secs(view,d),any=false;
-  S.forEach(function(s){if(s.l.length){any=true;group(s.l,s.h+' ('+s.l.length+')',d,out)}});
+  var cur=null;
+  S.forEach(function(s){
+    if(!s.l.length)return;any=true;
+    if(s.day&&s.day!==cur){cur=s.day;out.appendChild(el('h3','dayh',fdl(s.day)))}
+    group(s.l,s.h+' ('+s.l.length+')',d,out,!!s.day);
+  });
   if(view==='daily'&&due.length&&!S[0].l.some(function(t){return stat(t,d)==='pending'}))out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
   if(!any)out.appendChild(el('div','empty',EMPTY[view]||'No tasks in this category yet.'));
 }
@@ -364,12 +394,12 @@ function doneOn(t,d){
   return d.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
 }
 function build(v,d){
-  var dn=v==='completed',n={pending:0,done:0,hold:0};
+  var dn=v==='completed'||v==='report',n={pending:0,done:0,hold:0};
   tasks.forEach(function(t){n[stat(t,d)]++});
   return {name:'tasks-'+v.replace(/[^a-z0-9]+/gi,'-')+'-'+dk(d),title:vtitle(v),done:dn,
     sub:'Generated on '+d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'   |   '+n.pending+' pending · '+n.done+' completed · '+n.hold+' on hold',
     cols:['No.','Task','Type','Schedule / Due','Person / Company',dn?'Completed on':'Status','Notes'],
-    secs:secs(v,d).map(function(s){return {h:s.h,rows:s.l.map(function(t,i){return [i+1,t.title,tname(t),sched(t),t.person||'',dn?doneOn(t,d):(stat(t,d)==='done'&&!one(t)?'Done':SL[stat(t,d)]),t.notes||'']})}})};
+    secs:secs(v,d).map(function(s){return {h:(s.day?fd(s.day)+' · ':'')+s.h,rows:s.l.map(function(t,i){return [i+1,t.title,tname(t),sched(t),t.person||'',dn?(s.day?fd(s.day):doneOn(t,d)):(stat(t,d)==='done'&&!one(t)?'Done':SL[stat(t,d)]),t.notes||'']})}})};
 }
 function saveBlob(bl,name){
   var u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name;
@@ -486,7 +516,7 @@ $('#rw').onclick=function(){exportView('all','docx')};
 $('#rp').onclick=function(){exportView('all','pdf')};
 
 /* ---------- form ---------- */
-var RESERVED=/^(daily|weekly|monthly|follow-?ups?|summary|completed|due (today|this week|this month))$/i;
+var RESERVED=/^(daily|today|report|weekly|monthly|follow-?ups?|summary|completed|due (today|this week|this month))$/i;
 function buildTypes(){
   var sel=$('#f-type');sel.textContent='';
   var o=[['daily','Every day (repeats daily)'],['weekly','Every week (repeats weekly)'],['monthly','Every month (repeats monthly)'],['followup','Follow-up (one time)']];
@@ -550,6 +580,7 @@ $('#f-save').onclick=function(){
   var t={id:editing?editing.id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     title:title,type:ty,notes:$('#f-notes').value.trim(),
     done:editing&&editing.type===ty?(editing.done||[]):[],
+    dlog:editing&&editing.type===ty?(editing.dlog||{}):{},
     created:editing?editing.created:Date.now()};
   if(cat)t.cat=cat;
   if(ty==='weekly')t.day=Number($('#f-day').value);

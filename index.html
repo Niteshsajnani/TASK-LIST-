@@ -105,6 +105,11 @@ textarea{min-height:60px;resize:vertical}
 .qb.on{background:var(--waitsoft);color:var(--wait);border-color:transparent}
 .qb.done:hover{border-color:var(--grn)}
 .qb.done.on{background:var(--grnsoft);color:var(--grn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 11px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+.chips.dom .chip{width:40px;padding:7px 0;text-align:center}
+.sb button{line-height:1.25}
 @media print{.sb,.menubtn{display:none}}
 .del{background:none;border:1px solid transparent;color:var(--mute);min-width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:14px;padding:0 6px;white-space:nowrap}
 .del:hover{color:var(--red);border-color:var(--red)}
@@ -172,10 +177,11 @@ textarea{min-height:60px;resize:vertical}
     <select id="f-type"></select>
     <div id="g-newcat" class="hide"><label for="f-newcat">New category name</label>
       <input id="f-newcat" maxlength="40" placeholder="e.g. Appointments, Bills, Errands"></div>
-    <div id="g-day" class="hide"><label for="f-day">Day of the week</label>
-      <select id="f-day"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></div>
-    <div id="g-dom" class="hide"><label for="f-dom">Day of the month</label>
-      <input id="f-dom" type="number" min="1" max="31" value="1" placeholder="1 to 31"></div>
+    <div id="g-icon" class="hide"><label for="f-icon">Category icon</label><select id="f-icon"></select></div>
+    <div id="g-day" class="hide"><label>Days of the week (select one or more)</label>
+      <div class="chips" id="f-days"></div></div>
+    <div id="g-dom" class="hide"><label>Days of the month (select one or more)</label>
+      <div class="chips dom" id="f-doms"></div></div>
     <div id="g-fu" class="hide">
       <div class="row">
         <div><label for="f-due">Date</label><input id="f-due" type="date"><label class="nd"><input type="checkbox" id="f-nodate"> No date</label></div>
@@ -294,11 +300,31 @@ async function init(){
 /* ---------- task logic ---------- */
 function one(t){return t.type!=='daily'&&t.type!=='weekly'&&t.type!=='monthly'}
 function oneT(x){return x!=='daily'&&x!=='weekly'&&x!=='monthly'}
-function pkey(t,d){return t.type==='daily'?dk(d):t.type==='weekly'?weekKey(d):monthKey(d)}
+function wdays(t){return t.days&&t.days.length?t.days.map(Number):(t.day!=null&&t.day!==''?[Number(t.day)]:[])}
+function mdays(t){return t.doms&&t.doms.length?t.doms.map(Number):(t.dom?[Number(t.dom)]:[])}
+function occDates(t,d){
+  if(t.type==='weekly'){
+    var p=weekKey(d).split('-');
+    return wdays(t).map(function(w){return dk(new Date(p[0],p[1]-1,Number(p[2])+((w+6)%7)))}).sort();
+  }
+  var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  return mdays(t).map(function(x){return dk(new Date(d.getFullYear(),d.getMonth(),Math.min(x,last)))}).sort();
+}
+function occKey(t,d){
+  var L=occDates(t,d);
+  if(!L.length)return t.type==='weekly'?weekKey(d):monthKey(d);
+  var T=dk(d),best=null;
+  L.forEach(function(x){if(x<=T)best=x});
+  return best||L[0];
+}
+function pkey(t,d){return t.type==='daily'?dk(d):occKey(t,d)}
 function isDone(t,d){
   if(one(t))return t.status==='done';
-  return (t.done||[]).indexOf(pkey(t,d))>=0;
+  var a=t.done||[];
+  if(a.indexOf(pkey(t,d))>=0)return true;
+  return t.type!=='daily'&&!t.days&&!t.doms&&a.indexOf(t.type==='weekly'?weekKey(d):monthKey(d))>=0;
 }
+function schedToday(t,d){return occDates(t,d).indexOf(dk(d))>=0}
 function dueToday(t,d){
   if(custom(t))return false;
   if(t.type==='daily')return true;
@@ -323,20 +349,18 @@ function toggle(t){
   if(one(t)){var dn=t.status==='done';c.status=dn?'pending':'done';c.doneAt=dn?null:dk(d)}
   else{
     if(custom(c))c.status='pending';
-    var k=pkey(t,d),a=(t.done||[]).slice(),i=a.indexOf(k),lg=Object.assign({},t.dlog||{});
-    if(i>=0){a.splice(i,1);delete lg[k]}else{a.push(k);lg[k]=cdate(t,d)}
-    c.done=a.slice(-60);
-    var ks=Object.keys(lg).sort(function(x,y){return lg[x]<lg[y]?-1:lg[x]>lg[y]?1:0});
-    while(ks.length>400)delete lg[ks.shift()];
-    c.dlog=lg;
+    var k=pkey(t,d),a=(t.done||[]).slice(),lk=t.type==='weekly'?weekKey(d):monthKey(d),i=a.indexOf(k);
+    if(t.type!=='daily'&&!t.days&&!t.doms&&i<0&&a.indexOf(lk)>=0)a.splice(a.indexOf(lk),1);
+    else if(i>=0)a.splice(i,1);else a.push(k);
+    c.done=a.slice(-120);
   }
   save(c);
 }
 function describe(t){
   var d=new Date(),p=[];
   if(t.type==='daily')p.push('Every day');
-  if(t.type==='weekly')p.push(t.day==null?'No date':'Every '+DAYS[t.day]);
-  if(t.type==='monthly')p.push(t.dom?'Monthly on day '+t.dom:'No date');
+  if(t.type==='weekly'){var wl=wdays(t).slice().sort(function(a,b){return (a+6)%7-(b+6)%7});p.push(!wl.length?'No date':wl.length===1?'Every '+DAYS[wl[0]]:'Every '+wl.map(function(w){return DAYS[w].slice(0,3)}).join(', '))}
+  if(t.type==='monthly'){var ml=mdays(t).slice().sort(function(a,b){return a-b});p.push(!ml.length?'No date':'Monthly on day'+(ml.length>1?'s ':' ')+ml.join(', '))}
   if(one(t)){
     if(t.person)p.push(t.person);
     p.push(t.due?'Due '+fd(t.due):'No date');
@@ -395,14 +419,23 @@ function vtitle(v){return v.indexOf('cat:')===0?v.slice(4)+' Tasks':VT[v]}
 var RK={daily:0,weekly:1,monthly:2};
 function cmp(a,b){
   var r=(RK[a.type]!=null?RK[a.type]:3)-(RK[b.type]!=null?RK[b.type]:3);if(r)return r;
-  if(a.type==='weekly')return (a.day==null?9:(a.day+6)%7)-(b.day==null?9:(b.day+6)%7);
-  if(a.type==='monthly')return (a.dom||99)-(b.dom||99);
+  if(a.type==='weekly'){var fw=function(t){var w=wdays(t).map(function(x){return (x+6)%7}).sort();return w.length?w[0]:9};return fw(a)-fw(b)}
+  if(a.type==='monthly'){var fm=function(t){var m=mdays(t).slice().sort(function(x,y){return x-y});return m.length?m[0]:99};return fm(a)-fm(b)}
   if(one(a))return (a.due||'9999').localeCompare(b.due||'9999');
   return (a.title||'').localeCompare(b.title||'');
 }
-var DEFCATS=['Orders','Invoice Pending'];
+var DEFCATS=[['Orders','📦'],['Invoice Pending','🧾'],['Visa and Carte Sejour','🛂'],['Contract Expire','⏳'],['Accounts Pending Work','💼'],['Legal and Contract Expire Date','⚖️']];
+var ICONS=['📁','📦','🧾','🛂','📄','💼','⚖️','⏳','🏠','🚗','✈️','🛒','💳','🏦','📞','🔧','🏥','🎓','📚','💡','🔔','⭐','❤️','🌍','📝'];
+function iconOf(c){
+  var k=(c||'').toLowerCase();
+  if(cfg.icons&&cfg.icons[k])return cfg.icons[k];
+  for(var i=0;i<DEFCATS.length;i++)if(DEFCATS[i][0].toLowerCase()===k)return DEFCATS[i][1];
+  return '📁';
+}
+var MAINIC={'Daily':'🔁','Weekly':'🗓️','Monthly':'📅','Follow-ups':'📞'};
+function hic(h){var b=h.split(':')[0],ic=MAINIC[b]||(cats().some(function(c){return c===b})?iconOf(b):'');return ic?ic+' ':''}
 function cats(){
-  var seen={},out=DEFCATS.slice(),more=[];
+  var seen={},out=DEFCATS.map(function(x){return x[0]}),more=[];
   out.forEach(function(c){seen[c.toLowerCase()]=1});
   tasks.forEach(function(t){if(t.type==='custom'&&t.cat){var k=t.cat.toLowerCase();if(!seen[k]){seen[k]=1;more.push(t.cat)}}});
   return out.concat(more.sort(function(a,b){return a.localeCompare(b)}));
@@ -453,7 +486,15 @@ function secs(v,d){
     CS.forEach(function(c){r.push({h:c,l:P(function(t){return inCat(t,c)&&!done(t)})})});
     return r;
   }
-  if(v==='daily')return rec('daily','Daily');
+  if(v==='daily'){
+    var base=rec('daily','Daily'),openDue=function(t){return !done(t)&&!!t.due&&t.due<=T};
+    var o2=[base[0],
+      {h:'Weekly: due today',l:P(function(t){return t.type==='weekly'&&!hold(t)&&schedToday(t,d)})},
+      {h:'Monthly: due today',l:P(function(t){return t.type==='monthly'&&!hold(t)&&schedToday(t,d)})},
+      {h:'Follow-ups: due today',l:P(function(t){return isFU(t)&&openDue(t)})}];
+    CS.forEach(function(c){o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&openDue(t)})})});
+    return o2.concat(base.slice(1));
+  }
   if(v==='weekly')return rec('weekly','Weekly');
   if(v==='monthly')return rec('monthly','Monthly');
   if(v==='followup')return oneSecs(P(isFU),'Follow up today');
@@ -466,8 +507,8 @@ function secs(v,d){
     };
     var plan=function(t){
       if(t.type==='daily')return true;
-      if(t.type==='weekly')return t.day!=null&&Number(t.day)===dow;
-      if(t.type==='monthly')return !!t.dom&&Math.min(t.dom,dim)===dt.getDate();
+      if(t.type==='weekly')return wdays(t).indexOf(dow)>=0;
+      if(t.type==='monthly')return mdays(t).some(function(x){return Math.min(x,dim)===dt.getDate()});
       return evOf(t)!==null;
     };
     return ['Daily','Weekly','Monthly','Follow-ups'].concat(CS).map(function(c){
@@ -497,10 +538,10 @@ function setMenu(open){$('#nav').classList.toggle('open',open);$('#scrim').class
 function renderNav(){
   var nv=$('#nav');nv.textContent='';
   var br=el('div','brand'),im=el('img');im.src='icon-192.png';im.alt='';br.appendChild(im);br.appendChild(el('span',null,'My Tasks'));nv.appendChild(br);
-  var top=[['summary','☰','Summary'],['daily','↻','Daily'],['weekly','▦','Weekly'],['monthly','◷','Monthly'],['followup','✉','Follow-ups']];
-  cats().forEach(function(c){top.push(['cat:'+c,'◆',c])});
-  top.push(['completed','✓','Completed']);
-  var bot=[['notes','✎','Notes'],['report','▤','Report']];
+  var top=[['summary','📊','Summary'],['daily','🔁','Daily'],['weekly','🗓️','Weekly'],['monthly','📅','Monthly'],['followup','📞','Follow-ups']];
+  cats().forEach(function(c){top.push(['cat:'+c,iconOf(c),c])});
+  top.push(['completed','✅','Completed']);
+  var bot=[['notes','📝','Notes'],['report','📈','Report']];
   if(!top.concat(bot).some(function(i){return i[0]===view}))view='summary';
   var sn=el('div','snav'),sf=el('div','sbot');
   [[top,sn],[bot,sf]].forEach(function(g){g[0].forEach(function(it){
@@ -512,7 +553,7 @@ function renderNav(){
   nv.appendChild(sn);nv.appendChild(sf);
 }
 var EMPTY={report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'No daily tasks yet. Tap "+ Add task" to add one.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
-function ptitle(v){return v.indexOf('cat:')===0?v.slice(4):({summary:'Summary',daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-ups',completed:'Completed',notes:'Notes',report:'Report'}[v]||'My Tasks')}
+function ptitle(v){return v.indexOf('cat:')===0?iconOf(v.slice(4))+' '+v.slice(4):({summary:'Summary',daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-ups',completed:'Completed',notes:'Notes',report:'Report'}[v]||'My Tasks')}
 function render(){
   if(view==='notes'&&document.activeElement&&document.activeElement.id==='notes-box')return;
   var d=new Date(),out=$('#list');out.textContent='';
@@ -536,7 +577,7 @@ function render(){
   var S=secs(view,d),any=false;
   if(view==='report'){
     var dt2=ymd(rDay||dk(d)),any2=false;
-    S.forEach(function(s){if(s.l.length){any2=true;group(s.l,s.h+' ('+s.l.length+')',dt2,out,true)}});
+    S.forEach(function(s){if(s.l.length){any2=true;group(s.l,hic(s.h)+s.h+' ('+s.l.length+')',dt2,out,true)}});
     if(!any2)out.appendChild(el('div','empty','No tasks on this date.'));
     return;
   }
@@ -545,7 +586,7 @@ function render(){
   S.forEach(function(s){
     if(s.day){any=true;if(s.day!==cur){cur=s.day;out.appendChild(el('h3','dayh',fdl(s.day)+' · '+(tot[s.day]?tot[s.day]+' completed':'nothing completed')))}}
     if(!s.l.length)return;any=true;
-    group(s.l,s.h+' ('+s.l.length+')',d,out,!!s.day,s.day?null:function(){exportView(view,'pdf',s.h)});
+    group(s.l,hic(s.h)+s.h+' ('+s.l.length+')',d,out,!!s.day,s.day?null:function(){exportView(view,'pdf',s.h)});
   });
   if(view==='daily'&&S[0].l.length&&!S[0].l.some(function(t){return stat(t,d)==='pending'}))out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
   if(!any)out.appendChild(el('div','empty',EMPTY[view]||'No tasks in this category yet.'));
@@ -665,9 +706,25 @@ var RESERVED=/^(daily|today|report|notes|weekly|monthly|follow-?ups?|summary|com
 function buildTypes(){
   var sel=$('#f-type');sel.textContent='';
   var o=[['daily','Every day (repeats daily)'],['weekly','Every week (repeats weekly)'],['monthly','Every month (repeats monthly)'],['followup','Follow-up (one time)']];
-  cats().forEach(function(c){o.push(['cat:'+c,c+' (category)'])});
+  cats().forEach(function(c){o.push(['cat:'+c,iconOf(c)+' '+c+' (category)'])});
   o.push(['__new','+ New category (type a name)']);
   o.forEach(function(x){var op=el('option',null,x[1]);op.value=x[0];sel.appendChild(op)});
+  var ics=$('#f-icon');ics.textContent='';
+  ICONS.forEach(function(x){var op=el('option',null,x);op.value=x;ics.appendChild(op)});
+}
+function chipSet(box,vals,sel){
+  box.textContent='';
+  vals.forEach(function(x){
+    var b=el('button','chip'+(sel.indexOf(x[0])>=0?' on':''),x[1]);b.type='button';b.dataset.v=String(x[0]);
+    b.onclick=function(){b.classList.toggle('on',!/\bon\b/.test(b.className))};
+    box.appendChild(b);
+  });
+}
+function chipVals(box){return Array.prototype.filter.call(box.children,function(c){return /\bon\b/.test(c.className)}).map(function(c){return Number(c.dataset.v)})}
+function buildChips(t){
+  chipSet($('#f-days'),[[1,'Mon'],[2,'Tue'],[3,'Wed'],[4,'Thu'],[5,'Fri'],[6,'Sat'],[0,'Sun']],t&&t.type==='weekly'?wdays(t):[1]);
+  var m=[];for(var i=1;i<=31;i++)m.push([i,String(i)]);
+  chipSet($('#f-doms'),m,t&&t.type==='monthly'?mdays(t):[1]);
 }
 function catKey(ty){return ty.indexOf('cat:')===0?'cat:'+ty.slice(4).toLowerCase():ty}
 function tkey(t){return t.type==='custom'?'cat:'+(t.cat||'').toLowerCase():(t.type==='dated'?'followup':t.type)}
@@ -715,6 +772,9 @@ function syncGroups(){
   $('#g-fu').classList.toggle('hide',!one1);
   $('#g-person').classList.toggle('hide',ty!=='followup');
   $('#g-newcat').classList.toggle('hide',ty!=='__new');
+  var isCat=ty==='__new'||ty.indexOf('cat:')===0;
+  $('#g-icon').classList.toggle('hide',!isCat);
+  if(ty.indexOf('cat:')===0)$('#f-icon').value=iconOf(ty.slice(4));
   $('#g-q').classList.toggle('hide',!one1);
   if(one1)fillQ(catKey(ty));
   fillStatus(catKey(ty),!one1,$('#f-status').value);
@@ -726,8 +786,7 @@ function openForm(t){
   buildTypes();
   $('#f-type').value=t?(t.type==='custom'?'cat:'+t.cat:t.type==='dated'?'followup':t.type):(view.indexOf('cat:')===0?view:(['weekly','monthly','followup'].indexOf(view)>=0?view:'daily'));
   $('#f-newcat').value='';$('#f-newst').value='';$('#f-err').textContent='';
-  $('#f-day').value=t&&t.day!=null?t.day:1;
-  $('#f-dom').value=t?(t.dom||''):1;
+  buildChips(t);
   $('#f-due').value=t&&t.due?t.due:dk(new Date());
   $('#f-nodate').checked=!!t&&one(t)&&!t.due;$('#f-due').disabled=$('#f-nodate').checked;
   $('#f-person').value=t&&t.person?t.person:'';
@@ -795,14 +854,15 @@ $('#f-save').onclick=function(){
     ty='cat:'+cat;
   }
   if(ty.indexOf('cat:')===0){cat=ty.slice(4);ty='custom'}
+  if(cat){var ic=$('#f-icon').value||'📁',ik=cat.toLowerCase();cfg.icons=cfg.icons||{};if(cfg.icons[ik]!==ic){cfg.icons[ik]=ic;saveCfg()}}
   var t={id:editing?editing.id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     title:title,type:ty,notes:$('#f-notes').value.trim(),
     done:editing&&editing.type===ty?(editing.done||[]):[],
     dlog:editing&&editing.type===ty?(editing.dlog||{}):{},
     created:editing?editing.created:Date.now()};
   if(cat)t.cat=cat;
-  if(ty==='weekly')t.day=$('#f-day').value===''?null:Number($('#f-day').value);
-  if(ty==='monthly'){var dm=Number($('#f-dom').value);if(!(dm>=1)){er.textContent='Choose the day of the month (1 to 31).';return}t.dom=Math.min(31,Math.floor(dm))}
+  if(ty==='weekly'){var wd=chipVals($('#f-days'));if(!wd.length){er.textContent='Select at least one day of the week.';return}t.days=wd.sort(function(a,b){return (a+6)%7-(b+6)%7});t.day=t.days[0]}
+  if(ty==='monthly'){var md=chipVals($('#f-doms'));if(!md.length){er.textContent='Select at least one day of the month.';return}t.doms=md.sort(function(a,b){return a-b});t.dom=t.doms[0]}
   var st=$('#f-status').value,qkey=ty==='custom'?'cat:'+cat.toLowerCase():ty,newSt=null;
   if(st==='__newst'){
     var nm=$('#f-newst').value.trim().replace(/\s+/g,' '),lw=nm.toLowerCase();

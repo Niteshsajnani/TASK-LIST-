@@ -1,6 +1,6 @@
 {
-  "name": "My Tasks",
-  "short_name": "My Tasks",
+  "name": "Nitesh Task",
+  "short_name": "Nitesh Task",
   "description": "Daily, weekly and monthly tasks, follow-ups and reports.",
   "start_url": "./",
   "scope": "./",

@@ -111,6 +111,16 @@ textarea{min-height:60px;resize:vertical}
 .chips.dom .chip{width:40px;padding:7px 0;text-align:center}
 .sb button{line-height:1.25}
 @media print{.sb,.menubtn{display:none}}
+.snav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;align-content:start}
+.sbot{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.sb button.tile{flex-direction:column;justify-content:flex-start;align-items:center;gap:2px;padding:8px 2px 6px;font-size:10.5px;text-align:center;min-height:62px;border-radius:10px;width:auto}
+.tile b{width:auto;font-size:22px;line-height:1.15}
+.tile .lb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.15;word-break:break-word;max-width:100%}
+.bk{padding:16px;display:flex;flex-direction:column;gap:12px}
+.bk p{margin:0;color:var(--mute);line-height:1.5}
+.bk .btn{align-self:flex-start}
+.bkmsg{font-size:13px;color:var(--grn);min-height:18px}
+.bkmsg.bad{color:var(--red)}
 .del{background:none;border:1px solid transparent;color:var(--mute);min-width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:14px;padding:0 6px;white-space:nowrap}
 .del:hover{color:var(--red);border-color:var(--red)}
 .del.arm{background:var(--redsoft);color:var(--red);border-color:var(--red);font-size:12px;font-weight:700}
@@ -180,6 +190,8 @@ textarea{min-height:60px;resize:vertical}
     <div id="g-icon" class="hide"><label for="f-icon">Category icon</label><select id="f-icon"></select></div>
     <div id="g-day" class="hide"><label>Days of the week (select one or more)</label>
       <div class="chips" id="f-days"></div></div>
+    <div id="g-months" class="hide"><label>Months (select one or more)</label>
+      <div class="chips" id="f-months"></div></div>
     <div id="g-dom" class="hide"><label>Days of the month (select one or more)</label>
       <div class="chips dom" id="f-doms"></div></div>
     <div id="g-fu" class="hide">
@@ -218,7 +230,7 @@ var DAYS={0:'Sunday',1:'Monday',2:'Tuesday',3:'Wednesday',4:'Thursday',5:'Friday
 var $=function(s){return document.querySelector(s)};
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 
-var tasks=[], view='summary', editing=null, store=null, local=true, loaded=false;
+var tasks=[], view='today', editing=null, store=null, local=true, loaded=false;
 
 /* ---------- storage: Supabase (synced by private code) with local cache ---------- */
 var SUPABASE_URL='https://moujsffzmzlkqqjaardc.supabase.co';
@@ -298,14 +310,21 @@ async function init(){
   await pull();
 }
 /* ---------- task logic ---------- */
-function one(t){return t.type!=='daily'&&t.type!=='weekly'&&t.type!=='monthly'}
-function oneT(x){return x!=='daily'&&x!=='weekly'&&x!=='monthly'}
+function one(t){return ['daily','weekly','monthly','quarterly'].indexOf(t.type)<0}
+function oneT(x){return ['daily','weekly','monthly','quarterly'].indexOf(x)<0}
+var MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function mths(t){return t.months&&t.months.length?t.months.map(Number):[0,3,6,9]}
 function wdays(t){return t.days&&t.days.length?t.days.map(Number):(t.day!=null&&t.day!==''?[Number(t.day)]:[])}
 function mdays(t){return t.doms&&t.doms.length?t.doms.map(Number):(t.dom?[Number(t.dom)]:[])}
 function occDates(t,d){
   if(t.type==='weekly'){
     var p=weekKey(d).split('-');
     return wdays(t).map(function(w){return dk(new Date(p[0],p[1]-1,Number(p[2])+((w+6)%7)))}).sort();
+  }
+  if(t.type==='quarterly'){
+    var out=[],y0=d.getFullYear();
+    [y0-1,y0,y0+1].forEach(function(y){mths(t).forEach(function(m){var last=new Date(y,m+1,0).getDate();mdays(t).forEach(function(x){out.push(dk(new Date(y,m,Math.min(x,last))))})})});
+    return out.sort();
   }
   var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
   return mdays(t).map(function(x){return dk(new Date(d.getFullYear(),d.getMonth(),Math.min(x,last)))}).sort();
@@ -361,6 +380,7 @@ function describe(t){
   if(t.type==='daily')p.push('Every day');
   if(t.type==='weekly'){var wl=wdays(t).slice().sort(function(a,b){return (a+6)%7-(b+6)%7});p.push(!wl.length?'No date':wl.length===1?'Every '+DAYS[wl[0]]:'Every '+wl.map(function(w){return DAYS[w].slice(0,3)}).join(', '))}
   if(t.type==='monthly'){var ml=mdays(t).slice().sort(function(a,b){return a-b});p.push(!ml.length?'No date':'Monthly on day'+(ml.length>1?'s ':' ')+ml.join(', '))}
+  if(t.type==='quarterly'){var ql=mdays(t).slice().sort(function(a,b){return a-b});p.push('Months: '+mths(t).slice().sort(function(a,b){return a-b}).map(function(m){return MN[m]}).join(', ')+' · day'+(ql.length>1?'s ':' ')+ql.join(', '))}
   if(one(t)){
     if(t.person)p.push(t.person);
     p.push(t.due?'Due '+fd(t.due):'No date');
@@ -412,19 +432,21 @@ function group(list,title,d,out,ro,dl){
   list.forEach(function(t,i){sec.appendChild(row(t,d,i+1,ro))});
   out.appendChild(sec);
 }
-var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-up',dated:'Specific date'};
+var TN={daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',followup:'Follow-up',dated:'Specific date'};
 var SL={pending:'Pending',done:'Completed',hold:'On hold'};
-var VT={summary:'Summary of Pending Tasks',daily:'Daily Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
+var VT={summary:'Summary of Pending Tasks',today:'Today Programme',daily:'Daily Tasks',quarterly:'Quarterly Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
 function vtitle(v){return v.indexOf('cat:')===0?v.slice(4)+' Tasks':VT[v]}
-var RK={daily:0,weekly:1,monthly:2};
+var RK={daily:0,weekly:1,monthly:2,quarterly:3};
 function cmp(a,b){
-  var r=(RK[a.type]!=null?RK[a.type]:3)-(RK[b.type]!=null?RK[b.type]:3);if(r)return r;
+  var r=(RK[a.type]!=null?RK[a.type]:4)-(RK[b.type]!=null?RK[b.type]:4);if(r)return r;
   if(a.type==='weekly'){var fw=function(t){var w=wdays(t).map(function(x){return (x+6)%7}).sort();return w.length?w[0]:9};return fw(a)-fw(b)}
   if(a.type==='monthly'){var fm=function(t){var m=mdays(t).slice().sort(function(x,y){return x-y});return m.length?m[0]:99};return fm(a)-fm(b)}
   if(one(a))return (a.due||'9999').localeCompare(b.due||'9999');
   return (a.title||'').localeCompare(b.title||'');
 }
 var DEFCATS=[['Orders','📦'],['Invoice Pending','🧾'],['Visa and Carte Sejour','🛂'],['Contract Expire','⏳'],['Accounts Pending Work','💼'],['Legal and Contract Expire Date','⚖️']];
+var SHORT={'invoice pending':'Invoice','visa and carte sejour':'Visa & Carte','contract expire':'Contracts','accounts pending work':'Accounts','legal and contract expire date':'Legal'};
+function shortOf(c){return SHORT[c.toLowerCase()]||c}
 var ICONS=['📁','📦','🧾','🛂','📄','💼','⚖️','⏳','🏠','🚗','✈️','🛒','💳','🏦','📞','🔧','🏥','🎓','📚','💡','🔔','⭐','❤️','🌍','📝'];
 function iconOf(c){
   var k=(c||'').toLowerCase();
@@ -432,7 +454,7 @@ function iconOf(c){
   for(var i=0;i<DEFCATS.length;i++)if(DEFCATS[i][0].toLowerCase()===k)return DEFCATS[i][1];
   return '📁';
 }
-var MAINIC={'Daily':'🔁','Weekly':'🗓️','Monthly':'📅','Follow-ups':'📞'};
+var MAINIC={'Daily':'🔁','Weekly':'🗓️','Monthly':'📅','Quarterly':'📆','Follow-ups':'📞'};
 function hic(h){var b=h.split(':')[0],ic=MAINIC[b]||(cats().some(function(c){return c===b})?iconOf(b):'');return ic?ic+' ':''}
 function cats(){
   var seen={},out=DEFCATS.map(function(x){return x[0]}),more=[];
@@ -455,7 +477,7 @@ function reportBar(){
   [pv,f,nx,td].forEach(function(x){w.appendChild(x)});
   return w;
 }
-function catLabel(t){return t.type==='daily'?'Daily':t.type==='weekly'?'Weekly':t.type==='monthly'?'Monthly':t.type==='custom'?(t.cat||'Category'):'Follow-ups'}
+function catLabel(t){return t.type==='daily'?'Daily':t.type==='weekly'?'Weekly':t.type==='monthly'?'Monthly':t.type==='quarterly'?'Quarterly':t.type==='custom'?(t.cat||'Category'):'Follow-ups'}
 function compDates(t){
   if(one(t))return t.status==='done'&&t.doneAt?[t.doneAt]:[];
   var m=t.dlog||{},o=[];
@@ -481,20 +503,23 @@ function secs(v,d){
   var rec=function(ty,name){var set=P(function(t){return t.type===ty});return [{h:name,l:set.filter(function(t){return !hold(t)})}].concat(holdSecs(set))};
   if(v==='summary'){
     var all=function(ty){return P(function(t){return t.type===ty})};
-    var r=[{h:'Daily',l:all('daily')},{h:'Weekly',l:all('weekly')},{h:'Monthly',l:all('monthly')},
+    var r=[{h:'Daily',l:all('daily')},{h:'Weekly',l:all('weekly')},{h:'Monthly',l:all('monthly')},{h:'Quarterly',l:all('quarterly')},
       {h:'Follow-ups',l:P(function(t){return isFU(t)&&!done(t)})}];
     CS.forEach(function(c){r.push({h:c,l:P(function(t){return inCat(t,c)&&!done(t)})})});
     return r;
   }
-  if(v==='daily'){
+  if(v==='today'){
     var base=rec('daily','Daily'),openDue=function(t){return !done(t)&&!!t.due&&t.due<=T};
     var o2=[base[0],
       {h:'Weekly: due today',l:P(function(t){return t.type==='weekly'&&!hold(t)&&schedToday(t,d)})},
       {h:'Monthly: due today',l:P(function(t){return t.type==='monthly'&&!hold(t)&&schedToday(t,d)})},
+      {h:'Quarterly: due today',l:P(function(t){return t.type==='quarterly'&&!hold(t)&&schedToday(t,d)})},
       {h:'Follow-ups: due today',l:P(function(t){return isFU(t)&&openDue(t)})}];
     CS.forEach(function(c){o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&openDue(t)})})});
     return o2.concat(base.slice(1));
   }
+  if(v==='daily')return rec('daily','Daily');
+  if(v==='quarterly')return rec('quarterly','Quarterly');
   if(v==='weekly')return rec('weekly','Weekly');
   if(v==='monthly')return rec('monthly','Monthly');
   if(v==='followup')return oneSecs(P(isFU),'Follow up today');
@@ -509,9 +534,10 @@ function secs(v,d){
       if(t.type==='daily')return true;
       if(t.type==='weekly')return wdays(t).indexOf(dow)>=0;
       if(t.type==='monthly')return mdays(t).some(function(x){return Math.min(x,dim)===dt.getDate()});
+      if(t.type==='quarterly')return mths(t).indexOf(dt.getMonth())>=0&&mdays(t).some(function(x){return Math.min(x,dim)===dt.getDate()});
       return evOf(t)!==null;
     };
-    return ['Daily','Weekly','Monthly','Follow-ups'].concat(CS).map(function(c){
+    return ['Daily','Weekly','Monthly','Quarterly','Follow-ups'].concat(CS).map(function(c){
       return {h:c,l:P(function(t){return catLabel(t).toLowerCase()===c.toLowerCase()&&plan(t)}).map(function(t){return one(t)?Object.assign({},t,{_ev:evOf(t),_src:t}):t})};
     });
   }
@@ -534,26 +560,59 @@ function tools(){
   [['pdf','⬇ PDF'],['xlsx','⬇ Excel'],['docx','⬇ Word']].forEach(function(x){var b=el('button','btn',x[1]);b.onclick=function(){exportView(view,x[0])};w.appendChild(b)});
   return w;
 }
+function backupData(){return {app:'my-tasks',version:1,exported:new Date().toISOString(),tasks:tasks,cfg:cfg}}
+function doBackup(){saveBlob(new Blob([JSON.stringify(backupData(),null,2)],{type:'application/json'}),'my-tasks-backup-'+dk(new Date())+'.json')}
+function pickFile(cb){var i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=function(){if(i.files&&i.files[0])cb(i.files[0])};i.click()}
+function doRestore(file,replace,say){
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var j=JSON.parse(r.result),arr=Array.isArray(j)?j:j.tasks;
+      if(!Array.isArray(arr))throw 0;
+      arr=arr.filter(function(t){return t&&t.id&&t.title&&t.type});
+      var c=(!Array.isArray(j)&&j.cfg)||null;
+      if(replace)tasks=arr.slice();
+      else arr.forEach(function(t){var i=tasks.findIndex(function(x){return x.id===t.id});if(i>=0)tasks[i]=t;else tasks.push(t)});
+      if(c){
+        if(replace)cfg=Object.assign({st:{}},c);
+        else{
+          cfg.st=cfg.st||{};
+          Object.keys(c.st||{}).forEach(function(k){var L=cfg.st[k]=cfg.st[k]||[];(c.st[k]||[]).forEach(function(n){if(L.indexOf(n)<0)L.push(n)})});
+          cfg.q=Object.assign({},cfg.q||{},c.q||{});cfg.icons=Object.assign({},cfg.icons||{},c.icons||{});
+          if(c.notes&&!cfg.notes)cfg.notes=c.notes;
+        }
+      }
+      lsSave();render();
+      if(sb&&!local){
+        var p=replace?sb.from('mytasks').delete().eq('code',code):Promise.resolve({});
+        p.then(function(){return (replace?tasks:arr).length?cloudPush(replace?tasks:arr):null}).then(function(){saveCfg()}).catch(function(e){cloudErr(e)});
+      }else saveCfg();
+      say('Restored '+arr.length+' task'+(arr.length===1?'':'s')+(replace?' (all tasks replaced).':' (merged with your current tasks).'));
+    }catch(e){say('That file is not a valid backup.',true)}
+  };
+  r.readAsText(file);
+}
 function setMenu(open){$('#nav').classList.toggle('open',open);$('#scrim').classList.toggle('show',open)}
 function renderNav(){
   var nv=$('#nav');nv.textContent='';
   var br=el('div','brand'),im=el('img');im.src='icon-192.png';im.alt='';br.appendChild(im);br.appendChild(el('span',null,'My Tasks'));nv.appendChild(br);
-  var top=[['summary','📊','Summary'],['daily','🔁','Daily'],['weekly','🗓️','Weekly'],['monthly','📅','Monthly'],['followup','📞','Follow-ups']];
-  cats().forEach(function(c){top.push(['cat:'+c,iconOf(c),c])});
-  top.push(['completed','✅','Completed']);
-  var bot=[['notes','📝','Notes'],['report','📈','Report']];
-  if(!top.concat(bot).some(function(i){return i[0]===view}))view='summary';
+  var top=[['summary','📊','Summary','Summary'],['today','☀️','Today Programme','Today Programme'],['daily','🔁','Daily','Daily tasks'],['weekly','🗓️','Weekly','Weekly tasks'],['monthly','📅','Monthly','Monthly tasks'],['quarterly','📆','Quarterly','Quarterly tasks'],['followup','📞','Follow-ups','Follow-ups']];
+  cats().forEach(function(c){top.push(['cat:'+c,iconOf(c),shortOf(c),c])});
+  top.push(['completed','✅','Completed','Completed']);
+  var bot=[['report','📈','Report','Report'],['notes','📝','Notes','Notes'],['backup','💾','Backup','Backup and restore']];
+  if(!top.concat(bot).some(function(i){return i[0]===view}))view='today';
   var sn=el('div','snav'),sf=el('div','sbot');
   [[top,sn],[bot,sf]].forEach(function(g){g[0].forEach(function(it){
-    var b=el('button',it[0]===view?'on':'');
-    b.appendChild(el('b',null,it[1]));b.appendChild(document.createTextNode(it[2]));
+    var b=el('button','tile'+(it[0]===view?' on':''));
+    b.title=it[3];
+    b.appendChild(el('b',null,it[1]));b.appendChild(el('span','lb',it[2]));
     b.onclick=function(){view=it[0];setMenu(false);render();window.scrollTo(0,0)};
     g[1].appendChild(b);
   })});
   nv.appendChild(sn);nv.appendChild(sf);
 }
-var EMPTY={report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'No daily tasks yet. Tap "+ Add task" to add one.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
-function ptitle(v){return v.indexOf('cat:')===0?iconOf(v.slice(4))+' '+v.slice(4):({summary:'Summary',daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-ups',completed:'Completed',notes:'Notes',report:'Report'}[v]||'My Tasks')}
+var EMPTY={today:'Nothing planned for today. Tasks you give today\'s date appear here automatically.',quarterly:'No quarterly tasks yet. Tap "+ Add task" and choose "Every quarter".',report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'No daily tasks yet. Tap "+ Add task" to add one.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
+function ptitle(v){return v.indexOf('cat:')===0?iconOf(v.slice(4))+' '+v.slice(4):({summary:'Summary',today:'Today Programme',quarterly:'Quarterly',backup:'Backup and Restore',daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-ups',completed:'Completed',notes:'Notes',report:'Report'}[v]||'My Tasks')}
 function render(){
   if(view==='notes'&&document.activeElement&&document.activeElement.id==='notes-box')return;
   var d=new Date(),out=$('#list');out.textContent='';
@@ -561,6 +620,23 @@ function render(){
   $('#vt').textContent=ptitle(view);
   $('#date').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   if(!loaded&&!tasks.length){out.appendChild(el('div','empty','Loading your tasks…'));return}
+  if(view==='backup'){
+    var bc=el('section','sec'),bb=el('div','bk'),msg=el('div','bkmsg','');
+    var say=function(t,bad){msg.textContent=t;msg.className='bkmsg'+(bad?' bad':'')};
+    bc.appendChild(el('h2',null,'Backup and restore'));
+    bb.appendChild(el('p',null,'Save a copy of all your tasks, categories, statuses, icons and notes to a file. Keep it somewhere safe and do it once a month.'));
+    var b1=el('button','btn p','⬇ Download backup');b1.onclick=function(){doBackup();say('Backup downloaded.')};
+    bb.appendChild(b1);
+    bb.appendChild(el('p',null,'Restore from a backup file. Merge adds and updates the tasks in the file and keeps your other tasks. Replace all makes your tasks match the file exactly.'));
+    var b2=el('button','btn','⬆ Restore (merge)');b2.onclick=function(){pickFile(function(f){doRestore(f,false,say)})};
+    var b3=el('button','btn d','⬆ Restore (replace all)'),arm=false;
+    b3.onclick=function(){
+      if(!arm){arm=true;b3.textContent='Tap again, then choose the file';setTimeout(function(){arm=false;b3.textContent='⬆ Restore (replace all)'},4000);return}
+      arm=false;b3.textContent='⬆ Restore (replace all)';pickFile(function(f){doRestore(f,true,say)});
+    };
+    bb.appendChild(b2);bb.appendChild(b3);bb.appendChild(msg);
+    bc.appendChild(bb);out.appendChild(bc);return;
+  }
   if(view==='notes'){
     var card=el('section','sec notes'),h=el('h2',null,'Notepad'),sv=el('span','mini','Saved');
     h.appendChild(sv);card.appendChild(h);
@@ -588,7 +664,7 @@ function render(){
     if(!s.l.length)return;any=true;
     group(s.l,hic(s.h)+s.h+' ('+s.l.length+')',d,out,!!s.day,s.day?null:function(){exportView(view,'pdf',s.h)});
   });
-  if(view==='daily'&&S[0].l.length&&!S[0].l.some(function(t){return stat(t,d)==='pending'}))out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
+  if(view==='today'&&S[0].l.length&&!S[0].l.some(function(t){return stat(t,d)==='pending'}))out.insertBefore(el('div','empty','All done for today 🎉'),out.children[1]);
   if(!any)out.appendChild(el('div','empty',EMPTY[view]||'No tasks in this category yet.'));
 }
 
@@ -702,10 +778,10 @@ async function exportView(v,kind,only){
 }
 
 /* ---------- form ---------- */
-var RESERVED=/^(daily|today|report|notes|weekly|monthly|follow-?ups?|summary|completed|due (today|this week|this month))$/i;
+var RESERVED=/^(daily|today|today programme|quarterly|backup|report|notes|weekly|monthly|follow-?ups?|summary|completed|due (today|this week|this month))$/i;
 function buildTypes(){
   var sel=$('#f-type');sel.textContent='';
-  var o=[['daily','Every day (repeats daily)'],['weekly','Every week (repeats weekly)'],['monthly','Every month (repeats monthly)'],['followup','Follow-up (one time)']];
+  var o=[['daily','Every day (repeats daily)'],['weekly','Every week (repeats weekly)'],['monthly','Every month (repeats monthly)'],['quarterly','Every quarter (choose months and dates)'],['followup','Follow-up (one time)']];
   cats().forEach(function(c){o.push(['cat:'+c,iconOf(c)+' '+c+' (category)'])});
   o.push(['__new','+ New category (type a name)']);
   o.forEach(function(x){var op=el('option',null,x[1]);op.value=x[0];sel.appendChild(op)});
@@ -724,7 +800,8 @@ function chipVals(box){return Array.prototype.filter.call(box.children,function(
 function buildChips(t){
   chipSet($('#f-days'),[[1,'Mon'],[2,'Tue'],[3,'Wed'],[4,'Thu'],[5,'Fri'],[6,'Sat'],[0,'Sun']],t&&t.type==='weekly'?wdays(t):[1]);
   var m=[];for(var i=1;i<=31;i++)m.push([i,String(i)]);
-  chipSet($('#f-doms'),m,t&&t.type==='monthly'?mdays(t):[1]);
+  chipSet($('#f-doms'),m,t&&(t.type==='monthly'||t.type==='quarterly')?mdays(t):[1]);
+  chipSet($('#f-months'),MN.map(function(n,i){return [i,n]}),t&&t.type==='quarterly'?mths(t):[0,3,6,9]);
 }
 function catKey(ty){return ty.indexOf('cat:')===0?'cat:'+ty.slice(4).toLowerCase():ty}
 function tkey(t){return t.type==='custom'?'cat:'+(t.cat||'').toLowerCase():(t.type==='dated'?'followup':t.type)}
@@ -768,7 +845,8 @@ function fillStatus(key,rec,want){
 function syncGroups(){
   var ty=$('#f-type').value,one1=oneT(ty);
   $('#g-day').classList.toggle('hide',ty!=='weekly');
-  $('#g-dom').classList.toggle('hide',ty!=='monthly');
+  $('#g-dom').classList.toggle('hide',ty!=='monthly'&&ty!=='quarterly');
+  $('#g-months').classList.toggle('hide',ty!=='quarterly');
   $('#g-fu').classList.toggle('hide',!one1);
   $('#g-person').classList.toggle('hide',ty!=='followup');
   $('#g-newcat').classList.toggle('hide',ty!=='__new');
@@ -814,7 +892,7 @@ function listen(onText,btn){
 }
 function applyVoice(tx){
   var s=tx.replace(/^\s*(please\s+)?(add|create|new)\s+(a\s+|an\s+)?/i,'').trim(),low=s.toLowerCase();
-  var o=[['daily','daily'],['weekly','weekly'],['monthly','monthly'],['follow up','followup'],['follow-up','followup'],['followup','followup']].concat(cats().map(function(c){return [c.toLowerCase(),'cat:'+c]}));
+  var o=[['daily','daily'],['weekly','weekly'],['monthly','monthly'],['quarterly','quarterly'],['follow up','followup'],['follow-up','followup'],['followup','followup']].concat(cats().map(function(c){return [c.toLowerCase(),'cat:'+c]}));
   o.sort(function(a,b){return b[0].length-a[0].length});
   for(var i=0;i<o.length;i++){
     if(low.indexOf(o[i][0])===0){
@@ -863,6 +941,7 @@ $('#f-save').onclick=function(){
   if(cat)t.cat=cat;
   if(ty==='weekly'){var wd=chipVals($('#f-days'));if(!wd.length){er.textContent='Select at least one day of the week.';return}t.days=wd.sort(function(a,b){return (a+6)%7-(b+6)%7});t.day=t.days[0]}
   if(ty==='monthly'){var md=chipVals($('#f-doms'));if(!md.length){er.textContent='Select at least one day of the month.';return}t.doms=md.sort(function(a,b){return a-b});t.dom=t.doms[0]}
+  if(ty==='quarterly'){var qm=chipVals($('#f-months')),qd=chipVals($('#f-doms'));if(!qm.length){er.textContent='Select at least one month.';return}if(!qd.length){er.textContent='Select at least one date.';return}t.months=qm.sort(function(a,b){return a-b});t.doms=qd.sort(function(a,b){return a-b});t.dom=t.doms[0]}
   var st=$('#f-status').value,qkey=ty==='custom'?'cat:'+cat.toLowerCase():ty,newSt=null;
   if(st==='__newst'){
     var nm=$('#f-newst').value.trim().replace(/\s+/g,' '),lw=nm.toLowerCase();

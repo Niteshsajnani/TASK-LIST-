@@ -432,7 +432,7 @@ async function pull(){
   if(r.error){cloudErr(r.error);return}
   if(loggedOut)return;
   var lr=r.data.filter(function(x){return x.id==='__lock'})[0];
-  if(lr&&lr.data){if(!LOCK||LOCK.hash!==lr.data.hash){var had=!!LOCK;LOCK={salt:lr.data.salt,hash:lr.data.hash};saveLockLS();if(!had)showLock('lock')}}
+  if(lr&&lr.data){if(!LOCK||LOCK.hash!==lr.data.hash){var had=!!LOCK;LOCK={salt:lr.data.salt,hash:lr.data.hash};saveLockLS();if(!had&&PF.lm!==-2)showLock('lock')}}
   else if(LOCK){LOCK=null;saveLockLS();hideLock()}
   devices=r.data.filter(function(x){return x.id.indexOf('__dev_')===0}).map(function(x){return {id:x.id,d:x.data||{}}});
   var meD=devices.filter(function(x){return x.id==='__dev_'+DEVID})[0];
@@ -479,7 +479,7 @@ async function init(skipLock){
   if(!loginAt()){try{localStorage.setItem('login-at',String(Date.now()))}catch(e){}}
   if(isOut()){loggedOut=true;tasks=[];trash=[];loaded=true;render();showLock('login');return}
   loggedOut=false;
-  if(LOCK&&!skipLock)showLock('lock');
+  if(LOCK&&!skipLock&&PF.lm!==-2)showLock('lock');
   tasks=lsLoad();trash=lsTrash();migrateStatus();loaded=true;render();
   await loadLib('sb');
   if(!connect()){
@@ -1176,7 +1176,7 @@ function doLogout(){
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){hiddenAt=Date.now();return}
   var lm=PF.lm==null?5:PF.lm;
-  if(LOCK&&unlocked&&!loggedOut&&lm>=0&&hiddenAt&&Date.now()-hiddenAt>=lm*60000)showLock('lock');
+  if(LOCK&&unlocked&&!loggedOut&&lm>=0&&lm!==-2&&hiddenAt&&Date.now()-hiddenAt>=lm*60000)showLock('lock');
 });
 
 /* ---------- today's summary to WhatsApp / mail ---------- */
@@ -1303,7 +1303,7 @@ function renderSettings(out){
   var pb=scard(out,'Privacy and login','lock'),pm=msgEl(pb);
   if(LOCK){
     pb.appendChild(el('p',null,'A password is set. It is asked when you open the app, and again after the time below.'));
-    sfield(pb,'Lock the app after leaving it for',mkSel([['0','Immediately'],['1','1 minute'],['5','5 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['-1','Only when the app is reopened']],String(SD.lm),function(v){SD.lm=Number(v)}));
+    sfield(pb,'Lock the app after leaving it for',mkSel([['0','Immediately'],['1','1 minute'],['5','5 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['-1','Only when the app is reopened'],['-2','Never (no lock at all)']],String(SD.lm),function(v){SD.lm=Number(v)}));
     var lk=ib('btn','lock','Lock now',16);lk.onclick=function(){showLock('lock')};pb.appendChild(lk);
     var c0=mkIn('password','Current password'),c1=mkIn('password','New password (min 4 characters)'),c2=mkIn('password','Repeat new password');
     sfield(pb,'Change or remove password',c0);pb.appendChild(c1);pb.appendChild(c2);

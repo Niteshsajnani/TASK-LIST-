@@ -219,7 +219,7 @@ textarea{min-height:60px;resize:vertical}
     <div class="hl"><button class="menubtn" id="menu" aria-label="Menu"><span data-ic="menu" data-s="20"></span></button><div><h1 id="vt">Summary</h1><div class="date" id="date"></div></div></div>
     <div class="hact"><button class="addbtn ghost" id="vadd" aria-label="Add a task by voice"><span data-ic="mic" data-s="17"></span><span class="dsk">Voice</span></button><button class="addbtn ghost hide" id="inst"><span data-ic="download" data-s="17"></span><span>Install app</span></button><button class="addbtn" id="add"><span data-ic="plus" data-s="17"></span><span>Add<span class="dsk"> task</span></span></button></div>
   </header>
-  <div class="searchbar"><span class="sicon" data-ic="search" data-s="18"></span><input id="srch" type="search" placeholder="Search all tasks, categories, people…" autocomplete="off"><button id="sclr" class="sclr hide" aria-label="Clear search"><span data-ic="x" data-s="16"></span></button></div>
+  <div class="searchbar"><span class="sicon" data-ic="search" data-s="18"></span><input id="srch" type="text" name="tsk-find-x" placeholder="Search all tasks, categories, people…" autocomplete="off" autocapitalize="off" spellcheck="false" readonly><button id="sclr" class="sclr hide" aria-label="Clear search"><span data-ic="x" data-s="16"></span></button></div>
     <div class="banner" id="banner"></div>
   <div id="list"></div>
   
@@ -1204,7 +1204,7 @@ function scard(out,title,ic){
 function sfield(b,label,node){var d=el('div','sf');d.appendChild(el('label',null,label));d.appendChild(node);b.appendChild(d);return d}
 function msgEl(b){var m=el('div','bkmsg','');b.appendChild(m);return function(t,bad){m.textContent=t;m.className='bkmsg'+(bad?' bad':'')}}
 function mkSel(opts,val,fn){var s=el('select');opts.forEach(function(o){var op=el('option',null,o[1]);op.value=o[0];s.appendChild(op)});s.value=val;s.onchange=function(){fn(s.value)};return s}
-function mkIn(type,ph,val,fn){var i=el('input');i.type=type;if(ph)i.placeholder=ph;if(val!=null)i.value=val;if(fn){i.onchange=function(){fn(i.value)};i.oninput=i.onchange}return i}
+function mkIn(type,ph,val,fn){var i=el('input');i.type=type;if(ph)i.placeholder=ph;if(val!=null)i.value=val;if(fn){i.onchange=function(){fn(i.value)};i.oninput=i.onchange}i.autocomplete=type==='password'?'new-password':'off';i.name='f'+Math.random().toString(36).slice(2,8);return i}
 function ago(ms){var m=Math.round((Date.now()-ms)/60000);return m<2?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'}
 async function setPw(cur,n1,n2,say){
   if(n1.length<4){say('Use at least 4 characters.',true);return false}
@@ -1237,6 +1237,7 @@ function backupCard(out){
   };
   bb.appendChild(b2);bb.appendChild(b3);bb.appendChild(msg);
 }
+window.addEventListener('pageshow',function(){var q=$('#srch');if(q&&!searchQ){q.value='';q.setAttribute('readonly','')}});
 var SD=null,SAVED=false;
 function freshSD(){return {n:nset(),share:Object.assign({wa:'',mail:''},cfg.share||{}),theme:PF.theme||'auto',acc:PF.acc||'green',bg:PF.bg||'def',wm:PF.wm!==false,lm:PF.lm==null?5:PF.lm}}
 function previewSD(){var o={theme:PF.theme,acc:PF.acc,bg:PF.bg,wm:PF.wm};PF.theme=SD.theme;PF.acc=SD.acc;PF.bg=SD.bg;PF.wm=SD.wm;applyPrefs();PF.theme=o.theme;PF.acc=o.acc;PF.bg=o.bg;PF.wm=o.wm}
@@ -1626,6 +1627,8 @@ $('#mic-title').onclick=function(){listen(function(tx){var v=$('#f-title').value
 $('#mic-notes').onclick=function(){listen(function(tx){var v=$('#f-notes').value;$('#f-notes').value=(v?v+' ':'')+tx},this)};
 $('#vadd').onclick=function(){openForm(null);listen(applyVoice,this)};
 $('#f-type').onchange=syncGroups;
+$('#srch').onfocus=function(){this.removeAttribute('readonly')};
+$('#srch').value='';
 $('#srch').oninput=function(){searchQ=this.value.trim();$('#sclr').classList.toggle('hide',!searchQ);render()};
 $('#sclr').onclick=function(){$('#srch').value='';searchQ='';$('#sclr').classList.add('hide');render()};
 $('#menu').onclick=function(){setMenu(!/\bopen\b/.test($('#nav').className))};

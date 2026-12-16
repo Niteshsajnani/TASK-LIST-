@@ -453,6 +453,20 @@ async function pull(){
   trash=tr;
   migrateStatus();lsSave();banner('');render();beat();checkBrief();
 }
+function loadScript(u){return new Promise(function(ok,no){var e=document.createElement('script');e.src=u;e.crossOrigin='anonymous';e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
+async function need(test,urls){
+  if(test())return true;
+  for(var i=0;i<urls.length&&!test();i++){try{await loadScript(urls[i])}catch(e){}}
+  return !!test();
+}
+var LIBS={
+  sb:[function(){return !!window.supabase},['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js','https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js','supabase.min.js']],
+  xlsx:[function(){return !!window.ExcelJS},['https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js','exceljs.min.js']],
+  docx:[function(){return !!window.docx},['https://unpkg.com/docx@7.8.2/build/index.js','docx.js']],
+  pdf:[function(){return !!(window.jspdf&&window.jspdf.jsPDF)},['https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js','jspdf.umd.min.js']],
+  atable:[function(){return !!(window.jspdf&&window.jspdf.jsPDF&&window.jspdf.jsPDF.API.autoTable)},['https://unpkg.com/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js','jspdf.plugin.autotable.min.js']]
+};
+function loadLib(k){return need(LIBS[k][0],LIBS[k][1])}
 function connect(){
   if(sb)return true;
   if(!window.supabase||SUPABASE_URL.indexOf('PASTE')===0)return false;
@@ -466,6 +480,7 @@ async function init(skipLock){
   loggedOut=false;
   if(LOCK&&!skipLock)showLock('lock');
   tasks=lsLoad();trash=lsTrash();migrateStatus();loaded=true;render();
+  await loadLib('sb');
   if(!connect()){
     local=true;
     banner(window.supabase?'Not connected yet. Tasks are saved on this device only.':'Could not load the sync library. Showing tasks saved on this device.');
@@ -1135,6 +1150,7 @@ $('#lk-go').onclick=async function(){
       if(await hashPw(pw,LOCK.salt)!==LOCK.hash){er.textContent='Wrong password.';return}
       hideLock();return;
     }
+    await loadLib('sb');
     if(!connect()){er.textContent='Cannot connect. Check your internet and try again.';return}
     var r=await sb.from('mytasks').select('data').eq('id','__lock'),L=r.data&&r.data[0]&&r.data[0].data;
     if(r.error){er.textContent='Could not connect. Check your internet and try again.';return}
@@ -1437,6 +1453,7 @@ async function toDocx(b){
 async function exportView(v,kind,only){
   try{
     var b=build(v,new Date(),only);
+    if(kind==='xlsx')await loadLib('xlsx');else if(kind==='docx')await loadLib('docx');else{await loadLib('pdf');await loadLib('atable')}
     if(kind==='xlsx')await toXlsx(b);else if(kind==='docx')await toDocx(b);else toPdf(b);
   }catch(e){banner('Could not create the file: '+((e&&e.message)||'unknown error'))}
 }
@@ -1674,6 +1691,7 @@ $('#f-save').onclick=function(){
 /* ---------- nav, backup ---------- */
 document.addEventListener('visibilitychange',function(){if(!document.hidden){render();pull()}});
 setInterval(function(){if(!document.hidden)pull()},60000);
+setInterval(function(){if(local&&!loggedOut&&!isOut()&&!document.hidden)init(true)},30000);
 var deferred=null;
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;$('#inst').classList.remove('hide')});
 window.addEventListener('appinstalled',function(){deferred=null;$('#inst').classList.add('hide')});

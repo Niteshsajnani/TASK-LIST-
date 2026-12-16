@@ -168,6 +168,7 @@ textarea{min-height:60px;resize:vertical}
 .bk .btn{align-self:flex-start}
 .bkmsg{font-size:13px;color:var(--grn);min-height:18px}
 .bkmsg:empty{display:none}
+.savebar{position:sticky;bottom:0;z-index:4;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));margin-top:6px}
 .bkmsg.bad{color:var(--red)}
 .del{background:none;border:1px solid transparent;color:var(--mute);min-width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:14px;padding:0 6px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
 .del:hover{color:var(--red);border-color:var(--red)}
@@ -878,7 +879,7 @@ function renderNav(){
     var b=el('button','tile'+(it[0]===view?' on':''));
     b.title=it[3];
     b.appendChild(icEl(it[1],20));b.appendChild(el('span','lb',it[2]));
-    b.onclick=function(){view=it[0];searchQ='';$('#srch').value='';$('#sclr').classList.add('hide');setMenu(false);render();window.scrollTo(0,0)};
+    b.onclick=function(){if(SD){SD=null;applyPrefs()}view=it[0];searchQ='';$('#srch').value='';$('#sclr').classList.add('hide');setMenu(false);render();window.scrollTo(0,0)};
     g[1].appendChild(b);
   })});
   nv.appendChild(sn);nv.appendChild(sf);
@@ -1191,8 +1192,8 @@ function summaryText(){
   if(!any)L.push('Nothing planned for today.');
   return L.join('\n').trim();
 }
-function shareWA(){var n=String((cfg.share||{}).wa||'').replace(/[^\d]/g,''),t=summaryText();if(t.length>3000)t=t.slice(0,3000)+'...';window.open('https://wa.me/'+n+'?text='+encodeURIComponent(t),'_blank')}
-function shareMail(){var m=String((cfg.share||{}).mail||'').replace(/[^\w@.+\-,;]/g,''),t=summaryText();if(t.length>1500)t=t.slice(0,1500)+'...';location.href='mailto:'+m+'?subject='+encodeURIComponent('Task for AP Industry Sarl - Today Programme '+fd(dk(new Date())))+'&body='+encodeURIComponent(t)}
+function shareWA(sh){var n=String((sh||cfg.share||{}).wa||'').replace(/[^\d]/g,''),t=summaryText();if(t.length>3000)t=t.slice(0,3000)+'...';window.open('https://wa.me/'+n+'?text='+encodeURIComponent(t),'_blank')}
+function shareMail(sh){var m=String((sh||cfg.share||{}).mail||'').replace(/[^\w@.+\-,;]/g,''),t=summaryText();if(t.length>1500)t=t.slice(0,1500)+'...';location.href='mailto:'+m+'?subject='+encodeURIComponent('Task for AP Industry Sarl - Today Programme '+fd(dk(new Date())))+'&body='+encodeURIComponent(t)}
 
 /* ---------- settings page ---------- */
 function scard(out,title,ic){
@@ -1203,7 +1204,7 @@ function scard(out,title,ic){
 function sfield(b,label,node){var d=el('div','sf');d.appendChild(el('label',null,label));d.appendChild(node);b.appendChild(d);return d}
 function msgEl(b){var m=el('div','bkmsg','');b.appendChild(m);return function(t,bad){m.textContent=t;m.className='bkmsg'+(bad?' bad':'')}}
 function mkSel(opts,val,fn){var s=el('select');opts.forEach(function(o){var op=el('option',null,o[1]);op.value=o[0];s.appendChild(op)});s.value=val;s.onchange=function(){fn(s.value)};return s}
-function mkIn(type,ph,val,fn){var i=el('input');i.type=type;if(ph)i.placeholder=ph;if(val!=null)i.value=val;if(fn)i.onchange=function(){fn(i.value)};return i}
+function mkIn(type,ph,val,fn){var i=el('input');i.type=type;if(ph)i.placeholder=ph;if(val!=null)i.value=val;if(fn){i.onchange=function(){fn(i.value)};i.oninput=i.onchange}return i}
 function ago(ms){var m=Math.round((Date.now()-ms)/60000);return m<2?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'}
 async function setPw(cur,n1,n2,say){
   if(n1.length<4){say('Use at least 4 characters.',true);return false}
@@ -1236,12 +1237,23 @@ function backupCard(out){
   };
   bb.appendChild(b2);bb.appendChild(b3);bb.appendChild(msg);
 }
+var SD=null,SAVED=false;
+function freshSD(){return {n:nset(),share:Object.assign({wa:'',mail:''},cfg.share||{}),theme:PF.theme||'auto',acc:PF.acc||'green',bg:PF.bg||'def',wm:PF.wm!==false,lm:PF.lm==null?5:PF.lm}}
+function previewSD(){var o={theme:PF.theme,acc:PF.acc,bg:PF.bg,wm:PF.wm};PF.theme=SD.theme;PF.acc=SD.acc;PF.bg=SD.bg;PF.wm=SD.wm;applyPrefs();PF.theme=o.theme;PF.acc=o.acc;PF.bg=o.bg;PF.wm=o.wm}
+function saveSettings(){
+  var n0=nset();
+  PF.n=Object.assign({},n0,{time:SD.n.time,vib:SD.n.vib,tune:SD.n.tune,hide:!!SD.n.hide});
+  PF.theme=SD.theme;PF.acc=SD.acc;PF.bg=SD.bg;PF.wm=SD.wm;PF.lm=SD.lm;savePF();
+  cfg.share={wa:String(SD.share.wa||'').trim(),mail:String(SD.share.mail||'').trim()};saveCfg();
+  applyPrefs();schedStore();SD=null;SAVED=true;render();window.scrollTo(0,document.body.scrollHeight);
+}
 function renderSettings(out){
-  var supported='Notification' in window,n=nset();
+  if(!SD)SD=freshSD();
+  var supported='Notification' in window,n=SD.n;
   /* notifications */
-  var nb=scard(out,'Notifications','bell'),nm=msgEl(nb),perm=supported?Notification.permission:'unsupported',on=n.on&&perm==='granted';
+  var nb=scard(out,'Notifications','bell'),nm=msgEl(nb),perm=supported?Notification.permission:'unsupported',on=nset().on&&perm==='granted';
   nb.appendChild(el('p',null,'Today Programme and Special days (birthdays, anniversaries) arrive as a notification on this device, with vibration and a tune.'));
-  nb.appendChild(el('div','small',on?'Status: ON at '+n.time+' every day.':perm==='denied'?'Status: blocked. Allow notifications for this site in your browser settings.':!supported?'Status: this browser does not support notifications.':'Status: off.'));
+  nb.appendChild(el('div','small',on?'Status: ON at '+nset().time+' every day.':perm==='denied'?'Status: blocked. Allow notifications for this site in your browser settings.':!supported?'Status: this browser does not support notifications.':'Status: off.'));
   var tb=ib('btn p','bell',on?'Turn off notifications':'Turn on notifications',16);
   tb.onclick=async function(){
     if(!supported){nm('This browser does not support notifications.',true);return}
@@ -1251,7 +1263,7 @@ function renderSettings(out){
     PF.n=Object.assign({},nset(),{on:true});savePF();regPeriodic();schedStore();render();
   };
   nb.appendChild(tb);
-  var up=function(k){return function(v){var o={};o[k]=v;PF.n=Object.assign({},nset(),o);savePF();schedStore()}};
+  var up=function(k){return function(v){SD.n[k]=v}};
   sfield(nb,'Time of the daily notification',mkIn('time','',n.time,up('time')));
   sfield(nb,'Vibration',mkSel([['short','Short'],['long','Long'],['pulse','Pulse (three buzzes)'],['off','Off']],n.vib,up('vib')));
   sfield(nb,'Tune (plays while the app is open)',mkSel([['chime','Chime'],['bell','Bell'],['beep','Beep'],['off','No tune']],n.tune,up('tune')));
@@ -1262,35 +1274,35 @@ function renderSettings(out){
     if(!supported){nm('This browser does not support notifications.',true);return}
     var p=Notification.permission;if(p==='default')p=await Notification.requestPermission();
     if(p!=='granted'){nm('Notifications are blocked for this site.',true);return}
-    var c=nset();playTune(c.tune);showNote('Nitesh Task','This is how your Today Programme alert will look.','test').then(function(){nm('Test sent.')});
+    var c=SD.n;playTune(c.tune);showNote('Nitesh Task','This is how your Today Programme alert will look.','test').then(function(){nm('Test sent.')});
   };
   nb.appendChild(ts);
   nb.appendChild(el('p','small','Notifications are shown at your chosen time while the app is open or installed on this device. A phone can pause an app that was closed for a long time, so a notification is not guaranteed in that case. On iPhone, add the app to the Home Screen first. The sound is your phone\'s notification sound; the tune above plays when the app is open.'));
   /* share */
-  var sb2=scard(out,'Send today\'s summary','send'),sh=cfg.share||{};
+  var sb2=scard(out,'Send today\'s summary','send'),sh=SD.share;
   sb2.appendChild(el('p',null,'Sends your Today Programme (pending tasks and special days) as a message. WhatsApp or your mail app opens with the text ready; you tap Send.'));
-  var sv=function(k){return function(v){cfg.share=Object.assign({},cfg.share||{});cfg.share[k]=v.trim();saveCfg()}};
+  var sv=function(k){return function(v){SD.share[k]=v}};
   sfield(sb2,'WhatsApp number (with country code, e.g. 33612345678)',mkIn('tel','Leave empty to choose a contact in WhatsApp',sh.wa||'',sv('wa')));
   sfield(sb2,'Email address',mkIn('email','name@example.com',sh.mail||'',sv('mail')));
-  var w1=ib('btn p','chat','Send on WhatsApp',16);w1.onclick=function(){var a=w1.parentNode.querySelectorAll('input');cfg.share=Object.assign({},cfg.share||{},{wa:a[0].value.trim(),mail:a[1].value.trim()});saveCfg();shareWA()};
-  var w2=ib('btn','mail','Send by email',16);w2.onclick=function(){var a=w1.parentNode.querySelectorAll('input');cfg.share=Object.assign({},cfg.share||{},{wa:a[0].value.trim(),mail:a[1].value.trim()});saveCfg();shareMail()};
+  var w1=ib('btn p','chat','Send on WhatsApp',16);w1.onclick=function(){shareWA(SD.share)};
+  var w2=ib('btn','mail','Send by email',16);w2.onclick=function(){shareMail(SD.share)};
   var wr=el('div','tools');wr.style.justifyContent='flex-start';wr.appendChild(w1);wr.appendChild(w2);sb2.appendChild(wr);
   /* appearance */
   var ab=scard(out,'Appearance','palette');
-  sfield(ab,'Theme',mkSel([['auto','Automatic (follow the phone / computer)'],['light','Light'],['dark','Dark']],PF.theme||'auto',function(v){PF.theme=v;savePF();applyPrefs()}));
+  sfield(ab,'Theme',mkSel([['auto','Automatic (follow the phone / computer)'],['light','Light'],['dark','Dark']],SD.theme,function(v){SD.theme=v;previewSD()}));
   var sw=el('div','sw');
-  Object.keys(ACC).forEach(function(k){var b=el('button',(PF.acc||'green')===k?'on':'');b.style.background=ACC[k][0];b.title=k;b.setAttribute('aria-label','Colour '+k);b.onclick=function(){PF.acc=k;savePF();applyPrefs();render()};sw.appendChild(b)});
+  Object.keys(ACC).forEach(function(k){var b=el('button',SD.acc===k?'on':'');b.style.background=ACC[k][0];b.title=k;b.setAttribute('aria-label','Colour '+k);b.onclick=function(){SD.acc=k;previewSD();render()};sw.appendChild(b)});
   sfield(ab,'Accent colour',sw);
   var sg=el('div','sw bgs');
-  Object.keys(BGS).forEach(function(k){var b=el('button',(PF.bg||'def')===k?'on':'');b.style.background=BGS[k][0]||'#f3f5f8';b.title=k;b.setAttribute('aria-label','Background '+k);b.onclick=function(){PF.bg=k;savePF();applyPrefs();render()};sg.appendChild(b)});
+  Object.keys(BGS).forEach(function(k){var b=el('button',SD.bg===k?'on':'');b.style.background=BGS[k][0]||'#f3f5f8';b.title=k;b.setAttribute('aria-label','Background '+k);b.onclick=function(){SD.bg=k;previewSD();render()};sg.appendChild(b)});
   sfield(ab,'Background colour',sg);
-  var wl=el('label','chk2'),wc=el('input');wc.type='checkbox';wc.checked=PF.wm!==false;wc.onchange=function(){PF.wm=wc.checked;savePF();setWm()};
+  var wl=el('label','chk2'),wc=el('input');wc.type='checkbox';wc.checked=SD.wm;wc.onchange=function(){SD.wm=wc.checked;previewSD()};
   wl.appendChild(wc);wl.appendChild(document.createTextNode('Show the AP Industry Sarl logo as background'));ab.appendChild(wl);
   /* privacy */
   var pb=scard(out,'Privacy and login','lock'),pm=msgEl(pb);
   if(LOCK){
     pb.appendChild(el('p',null,'A password is set. It is asked when you open the app, and again after the time below.'));
-    sfield(pb,'Lock the app after leaving it for',mkSel([['0','Immediately'],['1','1 minute'],['5','5 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['-1','Only when the app is reopened']],String(PF.lm==null?5:PF.lm),function(v){PF.lm=Number(v);savePF()}));
+    sfield(pb,'Lock the app after leaving it for',mkSel([['0','Immediately'],['1','1 minute'],['5','5 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['-1','Only when the app is reopened']],String(SD.lm),function(v){SD.lm=Number(v)}));
     var lk=ib('btn','lock','Lock now',16);lk.onclick=function(){showLock('lock')};pb.appendChild(lk);
     var c0=mkIn('password','Current password'),c1=mkIn('password','New password (min 4 characters)'),c2=mkIn('password','Repeat new password');
     sfield(pb,'Change or remove password',c0);pb.appendChild(c1);pb.appendChild(c2);
@@ -1333,6 +1345,11 @@ function renderSettings(out){
     doLogout();
   };
   lb.appendChild(lo);
+  var bar=el('div','savebar'),sv2=ib('btn p','check','Save settings',16),dc=ib('btn','undo','Discard changes',16),sm=el('span','bkmsg',SAVED?'Settings saved.':'');
+  SAVED=false;
+  sv2.onclick=saveSettings;
+  dc.onclick=function(){SD=null;applyPrefs();render()};
+  bar.appendChild(sv2);bar.appendChild(dc);bar.appendChild(sm);out.appendChild(bar);
 }
 
 

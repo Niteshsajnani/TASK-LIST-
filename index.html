@@ -746,6 +746,7 @@ function chipOf(t0,d){
   var T=dk(d);
   if(pf.kind==='exp'){var e=!!t.due&&t.due<=T;return [e?pf.off:pf.on,e?'st-p':'st-d']}
   if(pf.kind==='docs'){
+    if(t0._soon!=null)return [t0._doc+(t0._soon===0?' expires today':' expires in '+t0._soon+' day'+(t0._soon>1?'s':'')),'st-p'];
     var parts=[],bad=false;
     [['Visa',t.due],['Carte',t.due2]].forEach(function(x){
       if(!x[1]||(t0._doc&&t0._doc!==x[0]))return;
@@ -847,12 +848,13 @@ function secs(v,d){
       var pf=PROF[c.toLowerCase()],pk=pf&&pf.kind;
       if(pk==='exp')o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&t.due===T})});
       else if(pk==='docs'){
-        var dl=[];
+        var dl=[],T3=dayShift(T,3),sn=function(x){return Math.round((ymd(x)-ymd(T))/864e5)};
         P(function(t){return inCat(t,c)}).forEach(function(t){
-          if(t.due===T)dl.push(Object.assign({},t,{_src:t,_doc:'Visa'}));
-          if(t.due2===T)dl.push(Object.assign({},t,{_src:t,_doc:'Carte'}));
+          if(t.due&&t.due>=T&&t.due<=T3)dl.push(Object.assign({},t,{_src:t,_doc:'Visa',_soon:sn(t.due)}));
+          if(t.due2&&t.due2>=T&&t.due2<=T3)dl.push(Object.assign({},t,{_src:t,_doc:'Carte',_soon:sn(t.due2)}));
         });
-        o2.push({h:c+': due today',l:dl});
+        dl.sort(function(a,b){return a._soon-b._soon});
+        o2.push({h:c+': expiring within 3 days',l:dl});
       }else if(ndName(c)){if(fuName(c))o2.push({h:c+': follow up today',l:P(function(t){return inCat(t,c)&&fuTd(t)})})}
       else o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&openDue(t)})});
     });

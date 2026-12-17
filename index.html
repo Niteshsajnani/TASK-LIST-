@@ -302,6 +302,7 @@ textarea{min-height:60px;resize:vertical}
         <div><label for="f-due" id="lb-due">Date</label><input id="f-due" type="date"><label class="nd" id="nd-row"><input type="checkbox" id="f-nodate"> No date</label></div>
         
       </div>
+      <div id="g-entry" class="hide"><label for="f-entry">Date of entry in the country (only for your record)</label><input id="f-entry" type="date"><div class="small" id="entry-note" style="color:var(--mute);font-size:12.5px;margin-top:4px"></div></div>
       <div id="g-due2" class="hide"><label for="f-due2">Carte de séjour expiry date</label><input id="f-due2" type="date"></div>
       <div id="g-person"><label for="f-person">Person or company</label>
       <input id="f-person" maxlength="100" placeholder="Who is this with?"></div>
@@ -632,6 +633,7 @@ function describe(t,doc){
     if(pf&&pf.kind==='docs'){
       if(!doc||doc==='Visa'){if(t.due)p.push('Visa: '+fd(t.due))}
       if(!doc||doc==='Carte'){if(t.due2)p.push('Carte: '+fd(t.due2))}
+      if(t.entry)p.unshift('Entered: '+fd(t.entry));
       if(!t.due&&!t.due2)p.push('No date');
     }else if(ndT(t)){var ag=ageTxt(t);if(ag)p.push(ag)}
     else p.push(t.due?(pf&&pf.kind==='exp'?'Expires ':'Due ')+fd(t.due):'No date');
@@ -1690,6 +1692,7 @@ function syncGroups(){
   $('#g-st').classList.toggle('hide',nost);
   $('#g-q').classList.toggle('hide',!one1||nost);
   $('#g-due2').classList.toggle('hide',pk!=='docs');
+  $('#g-entry').classList.toggle('hide',pk!=='docs');
   $('#nd-row').classList.toggle('hide',pk==='docs');
   $('#lb-due').textContent=pk==='docs'?'Visa expiry date':pk==='exp'?'Contract expiry date':'Date';
   if(pk==='docs'&&$('#f-due').value===dk(new Date())&&!(editing&&editing.due===dk(new Date())))$('#f-due').value='';
@@ -1706,6 +1709,9 @@ function openForm(t){
   buildChips(t);
   $('#f-due').value=t&&t.due?t.due:dk(new Date());
   $('#f-due2').value=t&&t.due2?t.due2:'';
+  var lk=!!(t&&t.entry);$('#f-entry').value=t&&t.entry?t.entry:'';$('#f-entry').readOnly=lk;
+  var en=$('#entry-note');en.textContent='';
+  if(lk){en.appendChild(document.createTextNode('Locked once saved. '));var ub=el('button','btn','Correct a mistake');ub.type='button';ub.style.cssText='padding:2px 8px;font-size:12px';ub.onclick=function(){$('#f-entry').readOnly=false;en.textContent='Editing entry date.'};en.appendChild(ub)}
   $('#f-dtm').value=t&&t.doneTm?t.doneTm:'';
   $('#f-skind').value=t&&t.skind?t.skind:'Birthday';
   $('#f-sdate').value=t&&t.sd?(t.sy||new Date().getFullYear())+'-'+t.sd:'';
@@ -1814,7 +1820,7 @@ $('#f-save').onclick=function(){
   }
   if(oneT(ty)){
     var pf2=cat?PROF[cat.toLowerCase()]:null,pk2=pf2&&pf2.kind;
-    if(pk2==='docs'){t.due=$('#f-due').value||'';t.due2=$('#f-due2').value||''}
+    if(pk2==='docs'){t.due=$('#f-due').value||'';t.due2=$('#f-due2').value||'';t.entry=$('#f-entry').value||''}
     else if(ndKey(qkey))t.due='';
     else t.due=$('#f-nodate').checked?'':($('#f-due').value||dk(new Date()));
     if(pk2==='exp'||pk2==='docs')st='pending';

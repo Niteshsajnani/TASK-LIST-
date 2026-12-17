@@ -742,6 +742,7 @@ var PROF={
 function profOf(t){return t.type==='custom'&&t.cat&&PROF[t.cat.toLowerCase()]||null}
 function profK(k){return typeof k==='string'&&k.indexOf('cat:')===0?(PROF[k.slice(4)]||null):null}
 function stList(k){var L=(cfg.st[k]||[]).slice(),p=profK(k);((p&&p.ex)||[]).slice().reverse().forEach(function(x){if(L.indexOf(x)<0)L.unshift(x)});return L}
+function carteOk(t,T){return !!((t.due2&&t.due2>T&&!t.cAp)||(t.cAp&&t.cTmp&&t.cTmp>T))}
 function chipOf(t0,d){
   var t=t0._src||t0,pf=profOf(t);if(!pf)return null;
   var T=dk(d);
@@ -754,12 +755,12 @@ function chipOf(t0,d){
     [['Visa',t.due],['Carte',t.due2]].forEach(function(x){
       if(!x[1]||(t0._doc&&t0._doc!==x[0]))return;
       if(x[0]==='Carte'&&t.cAp){parts.push('Carte applied');return}
-      var e=x[1]<=T;if(e)bad=true;parts.push(x[0]+(e?' expired':' active'));
+      var e=x[1]<=T;if(e&&x[0]==='Visa'&&carteOk(t,T))return;if(e)bad=true;parts.push(x[0]+(e?' expired':' active'));
     });
     if(t.carteNA&&(!t0._doc||t0._doc==='Carte'))parts.push('Carte not applied yet');
     if(t0._doc==='Visa'&&t.vAp&&!parts.length)parts.push('Visa applied');
 
-    return parts.length?[parts.join(' · '),bad?'st-p':(t.carteNA&&t0._doc==='Carte'?'st-o':'st-d')]:['No dates','st-o'];
+    return parts.length?[parts.join(' · '),bad?'st-p':(t.carteNA&&t0._doc==='Carte'?'st-o':'st-d')]:(t.due&&carteOk(t,T)?['Carte active','st-d']:['No dates','st-o']);
   }
   return null;
 }
@@ -854,7 +855,7 @@ function secs(v,d){
       else if(pk==='docs'){
         var dl=[],T3=dayShift(T,3),T60=dayShift(T,60),T14=dayShift(T,14),sn=function(x){return Math.round((ymd(x)-ymd(T))/864e5)};
         P(function(t){return inCat(t,c)}).forEach(function(t){
-          if(t.due&&t.due>=T&&t.due<=T3)dl.push(Object.assign({},t,{_src:t,_doc:'Visa',_soon:sn(t.due)}));
+          if(t.due&&t.due>=T&&t.due<=T3&&!carteOk(t,T))dl.push(Object.assign({},t,{_src:t,_doc:'Visa',_soon:sn(t.due)}));
           if(t.due2&&!t.cAp&&!t.carteNA&&t.due2<=T60)dl.push(Object.assign({},t,{_src:t,_doc:'Carte',_msg:t.due2<T?'Carte expired '+(-sn(t.due2))+' day'+(sn(t.due2)===-1?'':'s')+' ago, apply now':(sn(t.due2)===0?'Carte expires today':'Carte expires in '+sn(t.due2)+' day'+(sn(t.due2)>1?'s':'')),_soon:sn(t.due2)}));
           if(t.cAp&&t.cTmp&&t.cTmp<=T14)dl.push(Object.assign({},t,{_src:t,_doc:'Carte',_msg:t.cTmp<T?'Temporary paper expired '+(-sn(t.cTmp))+' day'+(sn(t.cTmp)===-1?'':'s')+' ago':(sn(t.cTmp)===0?'Temporary paper ends today':'Temporary paper ends in '+sn(t.cTmp)+' day'+(sn(t.cTmp)>1?'s':'')),_soon:sn(t.cTmp)}));
         });
@@ -876,7 +877,7 @@ function secs(v,d){
       if(pk==='docs'){
         var dl2=[];
         P(function(t){return inCat(t,c)}).forEach(function(t){
-          if(t.due===T)dl2.push(Object.assign({},t,{_src:t,_doc:'Visa'}));
+          if(t.due===T&&!carteOk(t,T))dl2.push(Object.assign({},t,{_src:t,_doc:'Visa'}));
           if(t.due2===T&&!t.cAp)dl2.push(Object.assign({},t,{_src:t,_doc:'Carte'}));
         });
         o5.push({h:c+': tomorrow',l:dl2});
@@ -919,7 +920,7 @@ function secs(v,d){
       return [{h:pf.on,c:'g',show:1,l:cset.filter(function(t){return !ex(t)})},{h:pf.off,c:'r',show:1,l:cset.filter(ex)}];
     }
     if(pf&&pf.kind==='docs'){
-      var mk=function(f,k,lab){return cset.filter(function(t){return f(t[k])&&!ncap(t,k)}).map(function(t){return Object.assign({},t,{_src:t,_doc:lab})})};
+      var mk=function(f,k,lab){return cset.filter(function(t){return f(t[k])&&!ncap(t,k)&&!(k==='due'&&f===exd&&carteOk(t,T))}).map(function(t){return Object.assign({},t,{_src:t,_doc:lab})})};
       var act=function(x){return !!x&&x>T},exd=function(x){return !!x&&x<=T},ncap=function(t,k){return k==='due2'&&t.cAp};
       return [{h:'Visa active',c:'g',show:1,l:mk(act,'due','Visa')},{h:'Carte active',c:'g',show:1,l:mk(act,'due2','Carte')},
         {h:'Visa expired',c:'r',show:1,l:mk(exd,'due','Visa')},{h:'Carte expired',c:'r',show:1,l:mk(exd,'due2','Carte')},

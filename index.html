@@ -304,7 +304,8 @@ textarea{min-height:60px;resize:vertical}
       </div>
       <div id="g-vap" class="hide"><label class="nd" for="f-vap"><input id="f-vap" type="checkbox" style="width:auto"> Visa applied (applied for it, shows in the Visa applied list)</label></div>
       <div id="g-entry" class="hide"><label for="f-entry">Date of entry in the country (only for your record)</label><input id="f-entry" type="date"><div class="small" id="entry-note" style="color:var(--mute);font-size:12.5px;margin-top:4px"></div></div>
-      <div id="g-due2" class="hide"><label for="f-due2">Carte de séjour expiry date</label><input id="f-due2" type="date"><label class="nd" for="f-cna"><input id="f-cna" type="checkbox" style="width:auto"> Carte not applied yet</label><label class="nd" for="f-cap"><input id="f-cap" type="checkbox" style="width:auto"> Carte applied (applied for it, shows in the Carte applied list)</label></div>
+      <div id="g-due2" class="hide"><label for="f-due2">Carte de séjour expiry date</label><input id="f-due2" type="date"><label class="nd" for="f-cna"><input id="f-cna" type="checkbox" style="width:auto"> Carte not applied yet</label><label class="nd" for="f-cap"><input id="f-cap" type="checkbox" style="width:auto"> Carte applied (renewal sent, waiting for the new card)</label>
+        <div id="g-capx" class="hide"><label for="f-capd">Date you applied</label><input id="f-capd" type="date"><label for="f-ctmp">Temporary paper valid until (optional)</label><input id="f-ctmp" type="date"></div></div>
       <div id="g-person"><label for="f-person">Person or company</label>
       <input id="f-person" maxlength="100" placeholder="Who is this with?"></div>
     </div>
@@ -633,7 +634,7 @@ function describe(t,doc){
     var pf=profOf(t);
     if(pf&&pf.kind==='docs'){
       if(!doc||doc==='Visa'){if(t.due)p.push('Visa: '+fd(t.due)+(t.vAp?' (applied)':''));else if(t.vAp)p.push('Visa: applied')}
-      if(!doc||doc==='Carte'){if(t.carteNA)p.push('Carte: not applied yet');else if(t.due2)p.push('Carte: '+fd(t.due2)+(t.cAp?' (applied)':''));else if(t.cAp)p.push('Carte: applied')}
+      if(!doc||doc==='Carte'){if(t.carteNA)p.push('Carte: not applied yet');else if(t.cAp){p.push('Carte: applied'+(t.cApDate?' '+fd(t.cApDate):'')+', waiting for new card');if(t.cTmp)p.push('Temporary paper until '+fd(t.cTmp));if(t.due2)p.push('Old card: '+fd(t.due2))}else if(t.due2)p.push('Carte: '+fd(t.due2))}
       if(t.entry)p.unshift('Entered: '+fd(t.entry));
       if(!t.due&&!t.due2&&!t.carteNA&&!t.vAp&&!t.cAp)p.push('No date');
     }else if(ndT(t)){var ag=ageTxt(t);if(ag)p.push(ag)}
@@ -746,15 +747,18 @@ function chipOf(t0,d){
   var T=dk(d);
   if(pf.kind==='exp'){var e=!!t.due&&t.due<=T;return [e?pf.off:pf.on,e?'st-p':'st-d']}
   if(pf.kind==='docs'){
+    if(t0._msg)return [t0._msg,'st-p'];
     if(t0._soon!=null)return [t0._doc+(t0._soon===0?' expires today':' expires in '+t0._soon+' day'+(t0._soon>1?'s':'')),'st-p'];
+    if(t.cAp&&t0._doc==='Carte'){var wd=t.cApDate?Math.max(0,Math.round((ymd(T)-ymd(t.cApDate))/864e5)):null;return ['Waiting for new card'+(wd!=null?' · '+wd+' day'+(wd===1?'':'s'):''),'st-o']}
     var parts=[],bad=false;
     [['Visa',t.due],['Carte',t.due2]].forEach(function(x){
       if(!x[1]||(t0._doc&&t0._doc!==x[0]))return;
+      if(x[0]==='Carte'&&t.cAp){parts.push('Carte applied');return}
       var e=x[1]<=T;if(e)bad=true;parts.push(x[0]+(e?' expired':' active'));
     });
     if(t.carteNA&&(!t0._doc||t0._doc==='Carte'))parts.push('Carte not applied yet');
     if(t0._doc==='Visa'&&t.vAp&&!parts.length)parts.push('Visa applied');
-    if(t0._doc==='Carte'&&t.cAp&&!parts.length)parts.push('Carte applied');
+
     return parts.length?[parts.join(' · '),bad?'st-p':(t.carteNA&&t0._doc==='Carte'?'st-o':'st-d')]:['No dates','st-o'];
   }
   return null;
@@ -848,13 +852,14 @@ function secs(v,d){
       var pf=PROF[c.toLowerCase()],pk=pf&&pf.kind;
       if(pk==='exp')o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&t.due===T})});
       else if(pk==='docs'){
-        var dl=[],T3=dayShift(T,3),sn=function(x){return Math.round((ymd(x)-ymd(T))/864e5)};
+        var dl=[],T3=dayShift(T,3),T60=dayShift(T,60),T14=dayShift(T,14),sn=function(x){return Math.round((ymd(x)-ymd(T))/864e5)};
         P(function(t){return inCat(t,c)}).forEach(function(t){
           if(t.due&&t.due>=T&&t.due<=T3)dl.push(Object.assign({},t,{_src:t,_doc:'Visa',_soon:sn(t.due)}));
-          if(t.due2&&t.due2>=T&&t.due2<=T3)dl.push(Object.assign({},t,{_src:t,_doc:'Carte',_soon:sn(t.due2)}));
+          if(t.due2&&!t.cAp&&!t.carteNA&&t.due2<=T60)dl.push(Object.assign({},t,{_src:t,_doc:'Carte',_msg:t.due2<T?'Carte expired '+(-sn(t.due2))+' day'+(sn(t.due2)===-1?'':'s')+' ago, apply now':(sn(t.due2)===0?'Carte expires today':'Carte expires in '+sn(t.due2)+' day'+(sn(t.due2)>1?'s':'')),_soon:sn(t.due2)}));
+          if(t.cAp&&t.cTmp&&t.cTmp<=T14)dl.push(Object.assign({},t,{_src:t,_doc:'Carte',_msg:t.cTmp<T?'Temporary paper expired '+(-sn(t.cTmp))+' day'+(sn(t.cTmp)===-1?'':'s')+' ago':(sn(t.cTmp)===0?'Temporary paper ends today':'Temporary paper ends in '+sn(t.cTmp)+' day'+(sn(t.cTmp)>1?'s':'')),_soon:sn(t.cTmp)}));
         });
         dl.sort(function(a,b){return a._soon-b._soon});
-        o2.push({h:c+': expiring within 3 days',l:dl});
+        o2.push({h:c+': expiring soon',l:dl});
       }else if(ndName(c)){if(fuName(c))o2.push({h:c+': follow up today',l:P(function(t){return inCat(t,c)&&fuTd(t)})})}
       else o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&openDue(t)})});
     });
@@ -872,7 +877,7 @@ function secs(v,d){
         var dl2=[];
         P(function(t){return inCat(t,c)}).forEach(function(t){
           if(t.due===T)dl2.push(Object.assign({},t,{_src:t,_doc:'Visa'}));
-          if(t.due2===T)dl2.push(Object.assign({},t,{_src:t,_doc:'Carte'}));
+          if(t.due2===T&&!t.cAp)dl2.push(Object.assign({},t,{_src:t,_doc:'Carte'}));
         });
         o5.push({h:c+': tomorrow',l:dl2});
       }else o5.push({h:c+': tomorrow',l:P(function(t){return inCat(t,c)&&!done(t)&&t.due===T})});
@@ -914,12 +919,12 @@ function secs(v,d){
       return [{h:pf.on,c:'g',show:1,l:cset.filter(function(t){return !ex(t)})},{h:pf.off,c:'r',show:1,l:cset.filter(ex)}];
     }
     if(pf&&pf.kind==='docs'){
-      var mk=function(f,k,lab){return cset.filter(function(t){return f(t[k])}).map(function(t){return Object.assign({},t,{_src:t,_doc:lab})})};
-      var act=function(x){return !!x&&x>T},exd=function(x){return !!x&&x<=T};
+      var mk=function(f,k,lab){return cset.filter(function(t){return f(t[k])&&!ncap(t,k)}).map(function(t){return Object.assign({},t,{_src:t,_doc:lab})})};
+      var act=function(x){return !!x&&x>T},exd=function(x){return !!x&&x<=T},ncap=function(t,k){return k==='due2'&&t.cAp};
       return [{h:'Visa active',c:'g',show:1,l:mk(act,'due','Visa')},{h:'Carte active',c:'g',show:1,l:mk(act,'due2','Carte')},
         {h:'Visa expired',c:'r',show:1,l:mk(exd,'due','Visa')},{h:'Carte expired',c:'r',show:1,l:mk(exd,'due2','Carte')},
         {h:'Visa applied',l:cset.filter(function(t){return t.vAp}).map(function(t){return Object.assign({},t,{_src:t,_doc:'Visa'})})},
-        {h:'Carte applied',l:cset.filter(function(t){return t.cAp}).map(function(t){return Object.assign({},t,{_src:t,_doc:'Carte'})})},
+        {h:'Carte applied, waiting for new card',l:cset.filter(function(t){return t.cAp}).map(function(t){return Object.assign({},t,{_src:t,_doc:'Carte'})})},
         {h:'Carte not applied yet',l:cset.filter(function(t){return t.carteNA}).map(function(t){return Object.assign({},t,{_src:t,_doc:'Carte'})})},
         {h:'No dates',l:cset.filter(function(t){return !t.due&&!t.due2&&!t.carteNA&&!t.vAp&&!t.cAp})}];
     }
@@ -1720,6 +1725,7 @@ function openForm(t){
   $('#f-due2').value=t&&t.due2?t.due2:'';
   $('#f-cna').checked=!!(t&&t.carteNA);$('#f-due2').disabled=$('#f-cna').checked;
   $('#f-vap').checked=!!(t&&t.vAp);$('#f-cap').checked=!!(t&&t.cAp&&!t.carteNA);$('#f-cap').disabled=$('#f-cna').checked;
+  $('#f-capd').value=t&&t.cApDate?t.cApDate:'';$('#f-ctmp').value=t&&t.cTmp?t.cTmp:'';$('#g-capx').classList.toggle('hide',!$('#f-cap').checked);
   var lk=!!(t&&t.entry);$('#f-entry').value=t&&t.entry?t.entry:'';$('#f-entry').readOnly=lk;
   var en=$('#entry-note');en.textContent='';
   if(lk){en.appendChild(document.createTextNode('Locked once saved. '));var ub=el('button','btn','Correct a mistake');ub.type='button';ub.style.cssText='padding:2px 8px;font-size:12px';ub.onclick=function(){$('#f-entry').readOnly=false;en.textContent='Editing entry date.'};en.appendChild(ub)}
@@ -1774,7 +1780,8 @@ $('#srch').oninput=function(){searchQ=this.value.trim();$('#sclr').classList.tog
 $('#sclr').onclick=function(){$('#srch').value='';searchQ='';$('#sclr').classList.add('hide');render()};
 $('#menu').onclick=function(){setMenu(!/\bopen\b/.test($('#nav').className))};
 $('#scrim').onclick=function(){setMenu(false)};
-$('#f-cna').onchange=function(){$('#f-due2').disabled=this.checked;$('#f-cap').disabled=this.checked;if(this.checked){$('#f-due2').value='';$('#f-cap').checked=false}};
+$('#f-cna').onchange=function(){$('#f-due2').disabled=this.checked;$('#f-cap').disabled=this.checked;if(this.checked){$('#f-due2').value='';$('#f-cap').checked=false;$('#g-capx').classList.add('hide')}};
+$('#f-cap').onchange=function(){$('#g-capx').classList.toggle('hide',!this.checked);if(this.checked&&!$('#f-capd').value)$('#f-capd').value=dk(new Date())};
 $('#f-status').onchange=function(){$('#g-newst').classList.toggle('hide',this.value!=='__newst');var ty=$('#f-type').value;$('#g-dtm').classList.toggle('hide',!oneT(ty)||ty==='special'||this.value!=='done')};
 $('#f-nodate').onchange=function(){$('#f-due').disabled=this.checked};
 $('#add').onclick=function(){openForm(null)};
@@ -1832,7 +1839,7 @@ $('#f-save').onclick=function(){
   }
   if(oneT(ty)){
     var pf2=cat?PROF[cat.toLowerCase()]:null,pk2=pf2&&pf2.kind;
-    if(pk2==='docs'){t.due=$('#f-due').value||'';t.carteNA=$('#f-cna').checked;t.vAp=$('#f-vap').checked;t.cAp=!t.carteNA&&$('#f-cap').checked;t.due2=t.carteNA?'':($('#f-due2').value||'');t.entry=$('#f-entry').value||''}
+    if(pk2==='docs'){t.due=$('#f-due').value||'';t.carteNA=$('#f-cna').checked;t.vAp=$('#f-vap').checked;t.cAp=!t.carteNA&&$('#f-cap').checked;t.cApDate=t.cAp?($('#f-capd').value||dk(new Date())):'';t.cTmp=t.cAp?($('#f-ctmp').value||''):'';t.due2=t.carteNA?'':($('#f-due2').value||'');t.entry=$('#f-entry').value||''}
     else if(ndKey(qkey))t.due='';
     else t.due=$('#f-nodate').checked?'':($('#f-due').value||dk(new Date()));
     if(pk2==='exp'||pk2==='docs')st='pending';

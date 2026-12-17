@@ -353,6 +353,8 @@ undo:'<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
 left:'<path d="m15 18-6-6 6-6"/>',
 right:'<path d="m9 18 6-6-6-6"/>',
 send:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+sunrise:'<path d="M17 18a5 5 0 0 0-10 0M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/>',
+phonecall:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/><path d="M14.5 2.5a8 8 0 0 1 7 7M14.5 6.5a4 4 0 0 1 3 3"/>',
 shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
 };
 var ICKEYS=['folder','wallet','package','receipt','idcard','briefcase','scale','hourglass','home','car','plane','cart','card','bank','phone','wrench','heart','cap','book','bulb','bell','star','globe','notes','gift','chart'];
@@ -576,10 +578,12 @@ function describe(t,doc){
 }
 
 /* ---------- rendering ---------- */
+var NOACT=false;
+function tom(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)}
 function row(t0,d,n,ro){
   if((t0._src||t0).type==='special')return spRow(t0._src||t0,d,n,spToday(t0._src||t0,d));
   var t=t0._src||t0,done=isDone(t,d),st=stat(t,d),pf=profOf(t),pk=pf&&pf.kind;
-  var q=!ro&&one(t)&&pk!=='exp'&&pk!=='docs';
+  var q=!ro&&!NOACT&&one(t)&&pk!=='exp'&&pk!=='docs';
   var it=el('div','item'+(q?' q':'')+(done?' done':'')+(st==='hold'?' hold':''));
   it.appendChild(el('div','no',String(n)));
   var ti=el('div','t',t.title),m=el('div','meta');
@@ -590,10 +594,11 @@ function row(t0,d,n,ro){
   }
   it.appendChild(ti);it.appendChild(m);
   var txt=slabel(t,d),cl=st==='done'?'st-d':st==='pending'?'st-p':'st-o',ch=chipOf(t0,d);
-  if(ch){txt=ch[0];cl=ch[1]}
+  if(NOACT){txt='Tomorrow';cl='st-o'}
+  else if(ch){txt=ch[0];cl=ch[1]}
   if(t0._ev){txt=t0._ev;cl=(txt==='Completed'||txt===labelOf('done',tkey(t)))?'st-d':'st-o'}
   it.appendChild(el('span','st '+cl,txt));
-  if(!ro){
+  if(!ro&&!NOACT){
     var act=el('div','act'),cur=sval(t);
     if(q){
       qbtns(t).forEach(function(v){
@@ -637,7 +642,7 @@ function group(list,title,d,out,ro,dl,c,show){
 }
 var TN={special:'Special day',daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',followup:'Follow-up',dated:'Specific date'};
 var SL={pending:'Pending',done:'Completed',hold:'On hold'};
-var VT={summary:'Summary of Pending Tasks',today:'Today Programme',daily:'Daily Tasks',quarterly:'Quarterly Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
+var VT={summary:'Summary of Pending Tasks',today:'Today Programme',tomorrow:'Tomorrow Tasks',daily:'Daily Tasks',quarterly:'Quarterly Tasks',weekly:'Weekly Tasks',monthly:'Monthly Tasks',report:'Day-wise Report',followup:'Follow-ups',completed:'Completed Tasks',all:'Complete Task Report'};
 function vtitle(v){return v.indexOf('cat:')===0?v.slice(4)+' Tasks':VT[v]}
 var RK={daily:0,weekly:1,monthly:2,quarterly:3};
 function cmp(a,b){
@@ -647,8 +652,8 @@ function cmp(a,b){
   if(one(a))return (a.due||'9999').localeCompare(b.due||'9999');
   return (a.title||'').localeCompare(b.title||'');
 }
-var DEFCATS=[['Orders','package'],['Invoice Pending','receipt'],['Payment Follow Up','wallet'],['Visa and Carte Sejour','idcard'],['Contract Expire','hourglass'],['Accounts Pending Work','briefcase'],['Legal and Contract Expire Date','scale']];
-var SHORT={'payment follow up':'Payments','invoice pending':'Invoice','visa and carte sejour':'Visa & Carte','contract expire':'Contracts','accounts pending work':'Accounts','legal and contract expire date':'Legal'};
+var DEFCATS=[['Orders','package'],['Invoice Pending','receipt'],['Payment Follow Up','wallet'],['Visa and Carte Sejour','idcard'],['Contract Expire','hourglass'],['Accounts Pending Work','briefcase'],['Legal and Contract Expire Date','scale'],['Regular Follow Up','phonecall']];
+var SHORT={'payment follow up':'Payments','invoice pending':'Invoice','visa and carte sejour':'Visa & Carte','contract expire':'Contracts','accounts pending work':'Accounts','legal and contract expire date':'Legal','regular follow up':'Regular follow'};
 function shortOf(c){return SHORT[c.toLowerCase()]||c}
 var PROF={
   'payment follow up':{kind:'flow',btn:['Payment follow','done'],done:'Payment received / Paid',ex:['Payment follow'],noHold:true},
@@ -658,6 +663,7 @@ var PROF={
   'accounts pending work':{kind:'flow',btn:['Updated today','done'],ex:['Updated today'],noHold:true},
   'contract expire':{kind:'exp',on:'Contract active',off:'Contract inactive'},
   'legal and contract expire date':{kind:'exp',on:'Contract active',off:'Contract inactive'},
+  'regular follow up':{kind:'flow',btn:['Follow up today','done'],done:'Completed',ex:['Follow up today'],noHold:true},
   'visa and carte sejour':{kind:'docs'}
 };
 function profOf(t){return t.type==='custom'&&t.cat&&PROF[t.cat.toLowerCase()]||null}
@@ -683,7 +689,7 @@ function iconOf(c){
   for(var i=0;i<DEFCATS.length;i++)if(DEFCATS[i][0].toLowerCase()===k)return DEFCATS[i][1];
   return 'folder';
 }
-var MAINIC={'daily':'repeat','weekly':'week','monthly':'month','quarterly':'quarter','follow-ups':'phone','special days today':'gift','special days':'gift','deleted tasks':'trash','completed':'check'};
+var MAINIC={'tomorrow':'sunrise','daily':'repeat','weekly':'week','monthly':'month','quarterly':'quarter','follow-ups':'phone','special days today':'gift','special days':'gift','deleted tasks':'trash','completed':'check'};
 function hic(){return ''}
 function titleIcon(t){
   var b=String(t).replace(/\s*\(\d+\)\s*$/,'').split(':')[0].split(' \u00b7 ')[0].replace(/ tasks$/i,'').trim(),l=b.toLowerCase();
@@ -762,6 +768,24 @@ function secs(v,d){
       }else o2.push({h:c+': due today',l:P(function(t){return inCat(t,c)&&openDue(t)})});
     });
     return o2.concat(base.slice(1));
+  }
+  if(v==='tomorrow'){
+    var o5=[{h:'Weekly: tomorrow',l:P(function(t){return t.type==='weekly'&&!hold(t)&&schedToday(t,d)})},
+      {h:'Monthly: tomorrow',l:P(function(t){return t.type==='monthly'&&!hold(t)&&schedToday(t,d)})},
+      {h:'Quarterly: tomorrow',l:P(function(t){return t.type==='quarterly'&&!hold(t)&&schedToday(t,d)})},
+      {h:'Follow-ups: tomorrow',l:P(function(t){return isFU(t)&&!done(t)&&t.due===T})}];
+    CS.forEach(function(c){
+      var pf=PROF[c.toLowerCase()],pk=pf&&pf.kind;
+      if(pk==='docs'){
+        var dl2=[];
+        P(function(t){return inCat(t,c)}).forEach(function(t){
+          if(t.due===T)dl2.push(Object.assign({},t,{_src:t,_doc:'Visa'}));
+          if(t.due2===T)dl2.push(Object.assign({},t,{_src:t,_doc:'Carte'}));
+        });
+        o5.push({h:c+': tomorrow',l:dl2});
+      }else o5.push({h:c+': tomorrow',l:P(function(t){return inCat(t,c)&&!done(t)&&t.due===T})});
+    });
+    return o5;
   }
   if(v==='daily')return rec('daily','Daily');
   if(v==='quarterly')return rec('quarterly','Quarterly');
@@ -867,7 +891,7 @@ function setMenu(open){$('#nav').classList.toggle('open',open);$('#scrim').class
 function renderNav(){
   var nv=$('#nav');nv.textContent='';
   var br=el('div','brand'),im=el('img');im.src='icon-192.png';im.alt='';br.appendChild(im);br.appendChild(el('span',null,'Nitesh Task'));nv.appendChild(br);
-  var top=[['summary','chart','Summary','Summary'],['today','sun','Today Programme','Today Programme'],['daily','repeat','Daily','Daily tasks'],['weekly','week','Weekly','Weekly tasks'],['monthly','month','Monthly','Monthly tasks'],['quarterly','quarter','Quarterly','Quarterly tasks'],['followup','phone','Follow-ups','Follow-ups']];
+  var top=[['summary','chart','Summary','Summary'],['today','sun','Today Programme','Today Programme'],['tomorrow','sunrise','Tomorrow','Tomorrow tasks'],['daily','repeat','Daily','Daily tasks'],['weekly','week','Weekly','Weekly tasks'],['monthly','month','Monthly','Monthly tasks'],['quarterly','quarter','Quarterly','Quarterly tasks'],['followup','phone','Follow-ups','Follow-ups']];
   cats().forEach(function(c){top.push(['cat:'+c,iconOf(c),shortOf(c),c])});
   top.push(['special','gift','Special days','Special days']);
   top.push(['completed','check','Completed','Completed']);
@@ -884,11 +908,11 @@ function renderNav(){
   })});
   nv.appendChild(sn);nv.appendChild(sf);
 }
-var EMPTY={special:'No special days yet.',today:'Nothing planned for today. Tasks you give today\'s date appear here automatically.',quarterly:'No quarterly tasks yet. Tap "+ Add task" and choose "Every quarter".',report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'No daily tasks yet. Tap "+ Add task" to add one.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
-var PIC={summary:'chart',today:'sun',daily:'repeat',weekly:'week',monthly:'month',quarterly:'quarter',followup:'phone',completed:'check',notes:'notes',settings:'settings',trash:'trash',report:'report',special:'gift'};
+var EMPTY={tomorrow:'Nothing is planned for tomorrow. Tasks that have tomorrow\'s date appear here by themselves.',special:'No special days yet.',today:'Nothing planned for today. Tasks you give today\'s date appear here automatically.',quarterly:'No quarterly tasks yet. Tap "+ Add task" and choose "Every quarter".',report:'No completed tasks yet. Tick a task and it appears here under that day.',summary:'No pending tasks. Great work!',daily:'No daily tasks yet. Tap "+ Add task" to add one.',weekly:'No weekly tasks yet. Tap "+ Add task" and choose "Every week".',monthly:'No monthly tasks yet. Tap "+ Add task" and choose "Every month".',followup:'No follow-ups yet. Tap "+ Add task" and choose "Follow-up".',completed:'Nothing completed yet. Completed follow-ups and category tasks appear here.'};
+var PIC={summary:'chart',today:'sun',tomorrow:'sunrise',daily:'repeat',weekly:'week',monthly:'month',quarterly:'quarter',followup:'phone',completed:'check',notes:'notes',settings:'settings',trash:'trash',report:'report',special:'gift'};
 function pIcon(v){return v.indexOf('cat:')===0?iconOf(v.slice(4)):(PIC[v]||null)}
 function setTitle(txt,k){var h=$('#vt');h.textContent='';if(k)h.appendChild(icEl(k,22));h.appendChild(document.createTextNode(txt))}
-function ptitle(v){return v.indexOf('cat:')===0?v.slice(4):({summary:'Summary',today:'Today Programme',special:'Special Days',settings:'Settings',quarterly:'Quarterly',trash:'Deleted Tasks',daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-ups',completed:'Completed',notes:'Notes',report:'Report'}[v]||'Nitesh Task')}
+function ptitle(v){return v.indexOf('cat:')===0?v.slice(4):({summary:'Summary',today:'Today Programme',tomorrow:'Tomorrow Tasks',special:'Special Days',settings:'Settings',quarterly:'Quarterly',trash:'Deleted Tasks',daily:'Daily',weekly:'Weekly',monthly:'Monthly',followup:'Follow-ups',completed:'Completed',notes:'Notes',report:'Report'}[v]||'Nitesh Task')}
 function trashRow(t,n){
   var it=el('div','item');
   it.appendChild(el('div','no',String(n)));
@@ -921,7 +945,8 @@ function renderSearch(d,out){
 function render(){
   if(view==='notes'&&document.activeElement&&document.activeElement.id==='notes-box')return;
   if(view==='settings'&&document.activeElement&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)&&document.activeElement.closest&&document.activeElement.closest('#list'))return;
-  var d=new Date(),out=$('#list');out.textContent='';
+  var d=(view==='tomorrow'&&!searchQ)?tom(new Date()):new Date(),out=$('#list');out.textContent='';
+  NOACT=view==='tomorrow'&&!searchQ;
   renderNav();
   setTitle(ptitle(view),pIcon(view));
   if(searchQ){renderSearch(d,out);return}
@@ -1360,9 +1385,9 @@ function sched(t){return t.type==='daily'?'Every day':t.type==='weekly'?(t.day==
 function build(v,d,only){
   var day=rDay||dk(d);
   return {brand:'Task for AP Industry Sarl',name:'tasks-'+(only||v).replace(/[^a-z0-9]+/gi,'-')+'-'+(v==='report'?day:dk(d)),
-    title:v==='report'?'Report: '+fdl(day):(only||vtitle(v)),
+    title:v==='report'?'Report: '+fdl(day):v==='tomorrow'&&!only?'Tomorrow Tasks: '+fdl(dk(tom(d))):(only||vtitle(v)),
     cols:['No.','Task','Type'],
-    secs:secs(v,d).filter(function(s){return !only||s.h===only}).map(function(s){return {h:s.h,rows:s.l.map(function(t,i){return [i+1,t.title,tname(t)]})}})};
+    secs:secs(v,v==='tomorrow'?tom(d):d).filter(function(s){return !only||s.h===only}).map(function(s){return {h:s.h,rows:s.l.map(function(t,i){return [i+1,t.title,tname(t)]})}})};
 }
 function saveBlob(bl,name){
   var u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name;
@@ -1477,7 +1502,7 @@ async function exportView(v,kind,only){
 }
 
 /* ---------- form ---------- */
-var RESERVED=/^(special days?|settings|deleted|daily|today|today programme|quarterly|backup|report|notes|weekly|monthly|follow-?ups?|summary|completed|due (today|this week|this month))$/i;
+var RESERVED=/^(tomorrow|tomorrow tasks|regular follow up|special days?|settings|deleted|daily|today|today programme|quarterly|backup|report|notes|weekly|monthly|follow-?ups?|summary|completed|due (today|this week|this month))$/i;
 function buildTypes(){
   var sel=$('#f-type');sel.textContent='';
   var o=[['daily','Every day (repeats daily)'],['weekly','Every week (repeats weekly)'],['monthly','Every month (repeats monthly)'],['quarterly','Every quarter (choose months and dates)'],['followup','Follow-up (one time)']];

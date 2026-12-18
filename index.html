@@ -479,6 +479,8 @@ async function pull(){
   var lr=r.data.filter(function(x){return x.id==='__lock'})[0];
   if(lr&&lr.data){if(!LOCK||LOCK.hash!==lr.data.hash){var had=!!LOCK;LOCK={salt:lr.data.salt,hash:lr.data.hash};saveLockLS();if(!had&&PF.lm!==-2)showLock('lock')}}
   else if(LOCK){LOCK=null;saveLockLS();hideLock()}
+  var pr=r.data.filter(function(x){return x.id==='__prefs'})[0];
+  if(pr&&pr.data&&!SD&&(pr.data.v||0)!==(PF.pv||0)){applyCloudPrefs(pr.data)}
   devices=r.data.filter(function(x){return x.id.indexOf('__dev_')===0}).map(function(x){return {id:x.id,d:x.data||{}}});
   var meD=devices.filter(function(x){return x.id==='__dev_'+DEVID})[0];
   if(meD&&meD.d.kick&&meD.d.kick>loginAt()){doLogout();return}
@@ -1173,6 +1175,14 @@ try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',functio
 
 /* ---------- notifications ---------- */
 var VIB={off:[],short:[200],long:[700],pulse:[200,100,200,100,500]};
+function prefsOut(){var n=nset();return {v:Date.now(),theme:PF.theme||'auto',acc:PF.acc||'green',bg:PF.bg||'def',wm:PF.wm!==false,lm:PF.lm==null?5:PF.lm,n:{time:n.time,vib:n.vib,tune:n.tune,hide:!!n.hide}}}
+async function pushPrefs(){
+  if(!sb||local)return 'This device is not connected to your database, so the settings were saved on this device only.';
+  try{var p=prefsOut(),r=await sb.from('mytasks').upsert([{code:code,id:'__prefs',data:p}],{onConflict:'code,id'});if(r.error)return 'Saved on this device only: '+r.error.message;PF.pv=p.v;savePF();return ''}catch(e){return 'Saved on this device only (no connection).'}
+}
+function applyCloudPrefs(p){
+  PF.theme=p.theme;PF.acc=p.acc;PF.bg=p.bg;PF.wm=p.wm;PF.lm=p.lm;PF.n=Object.assign({},nset(),p.n||{});PF.pv=p.v;savePF();applyPrefs();schedStore();
+}
 function nset(){return Object.assign({on:false,time:'08:00',vib:'short',tune:'chime',hide:false,last:''},PF.n||{})}
 function playTune(kind){
   if(kind==='off')return;
@@ -1349,15 +1359,21 @@ async function setPw(cur,n1,n2,say){
   if(n1!==n2){say('The two new passwords do not match.',true);return false}
   if(!(window.crypto&&crypto.subtle)){say('This browser cannot store a password safely here (it needs a secure https page).',true);return false}
   if(LOCK&&(await hashPw(cur,LOCK.salt))!==LOCK.hash){say('The current password is wrong.',true);return false}
-  var salt=hx(crypto.getRandomValues(new Uint8Array(16)));
-  LOCK={salt:salt,hash:await hashPw(n1,salt)};saveLockLS();
-  if(sb&&!local){var r=await sb.from('mytasks').upsert([{code:code,id:'__lock',data:LOCK}],{onConflict:'code,id'});if(r.error){say('Saved on this device only: '+r.error.message,true);return true}}
+  if(!sb||local){say('Not connected to your database, so the password would only change on this device. Check your internet and try again.',true);return false}
+  var salt=hx(crypto.getRandomValues(new Uint8Array(16))),NL={salt:salt,hash:await hashPw(n1,salt)};
+  var r=await sb.from('mytasks').upsert([{code:code,id:'__lock',data:NL}],{onConflict:'code,id'});
+  if(r.error){say('Could not save the password to your database: '+r.error.message,true);return false}
+  LOCK=NL;saveLockLS();
   return true;
 }
 async function dropPw(cur,say){
   if(LOCK&&(await hashPw(cur,LOCK.salt))!==LOCK.hash){say('The current password is wrong.',true);return false}
+  if(!sb||local){say('Not connected to your database, so the password would only be removed on this device. Check your internet and try again.',true);return false}
+  var d=await sb.from('mytasks').delete().eq('code',code).eq('id','__lock');
+  if(d.error){say('Could not remove the password from your database: '+d.error.message,true);return false}
+  var c=await sb.from('mytasks').select('id').eq('id','__lock');
+  if(c.data&&c.data.length){say('The password is still stored in your database. Try again or check the database permissions.',true);return false}
   LOCK=null;saveLockLS();
-  if(sb&&!local)await sb.from('mytasks').delete().eq('code',code).eq('id','__lock');
   return true;
 }
 function backupCard(out){
@@ -1376,7 +1392,7 @@ function backupCard(out){
   bb.appendChild(b2);bb.appendChild(b3);bb.appendChild(msg);
 }
 window.addEventListener('pageshow',function(){var q=$('#srch');if(q&&!searchQ){q.value='';q.setAttribute('readonly','')}});
-var SD=null,SAVED=false;
+var SD=null,SAVED=false,SAVEERR='';
 function freshSD(){return {n:nset(),share:Object.assign({wa:'',mail:''},cfg.share||{}),theme:PF.theme||'auto',acc:PF.acc||'green',bg:PF.bg||'def',wm:PF.wm!==false,lm:PF.lm==null?5:PF.lm}}
 function previewSD(){var o={theme:PF.theme,acc:PF.acc,bg:PF.bg,wm:PF.wm};PF.theme=SD.theme;PF.acc=SD.acc;PF.bg=SD.bg;PF.wm=SD.wm;applyPrefs();PF.theme=o.theme;PF.acc=o.acc;PF.bg=o.bg;PF.wm=o.wm}
 function saveSettings(){
@@ -1384,7 +1400,8 @@ function saveSettings(){
   PF.n=Object.assign({},n0,{time:SD.n.time,vib:SD.n.vib,tune:SD.n.tune,hide:!!SD.n.hide});
   PF.theme=SD.theme;PF.acc=SD.acc;PF.bg=SD.bg;PF.wm=SD.wm;PF.lm=SD.lm;savePF();
   cfg.share={wa:String(SD.share.wa||'').trim(),mail:String(SD.share.mail||'').trim()};saveCfg();
-  applyPrefs();schedStore();SD=null;SAVED=true;render();window.scrollTo(0,document.body.scrollHeight);
+  applyPrefs();schedStore();SD=null;SAVED='Saving...';render();
+  pushPrefs().then(function(e){SAVED=e?'':'Settings saved and updated on all your devices.';SAVEERR=e;render();window.scrollTo(0,document.body.scrollHeight)});
 }
 function renderSettings(out){
   if(!SD)SD=freshSD();
@@ -1484,8 +1501,8 @@ function renderSettings(out){
     doLogout();
   };
   lb.appendChild(lo);
-  var bar=el('div','savebar'),sv2=ib('btn p','check','Save settings',16),dc=ib('btn','undo','Discard changes',16),sm=el('span','bkmsg',SAVED?'Settings saved.':'');
-  SAVED=false;
+  var bar=el('div','savebar'),sv2=ib('btn p','check','Save settings',16),dc=ib('btn','undo','Discard changes',16),sm=el('span','bkmsg',SAVED||SAVEERR||'');if(SAVEERR)sm.style.color='var(--bad,#c0392b)';
+  SAVED=false;SAVEERR='';
   sv2.onclick=saveSettings;
   dc.onclick=function(){SD=null;applyPrefs();render()};
   bar.appendChild(sv2);bar.appendChild(dc);bar.appendChild(sm);out.appendChild(bar);

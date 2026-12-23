@@ -36,6 +36,25 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .sb button{background:none;border:0;color:var(--mute);font:inherit;font-size:14px;padding:10px 12px;border-radius:9px;cursor:pointer;display:flex;align-items:center;gap:11px;text-align:left;width:100%}
 .sb button:hover{background:var(--bg)}
 .sb button.on{color:var(--acc);background:var(--accsoft);font-weight:600}
+@keyframes _x{}
+.prow{display:grid;grid-template-columns:32px minmax(150px,2.2fr) 112px 112px 118px 92px 66px 232px;align-items:center;gap:6px;padding:1px 12px;border-bottom:1px solid var(--line);font-size:12.5px;min-height:25px;border-left:3px solid var(--cc,transparent)}
+.prow:nth-child(even){background:color-mix(in srgb,var(--ink) 3.5%,transparent)}
+.prow.phd{font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mute);background:color-mix(in srgb,var(--cc,var(--acc)) 9%,var(--card));min-height:26px}
+.prow .pn{color:var(--mute);text-align:center}.prow .pc{text-align:right;white-space:nowrap}.prow .pbal{font-weight:700}.prow .pbal.z{color:var(--ok,#2e7d32)}
+.prow .pd{white-space:nowrap}.prow .late{color:#c0392b;font-weight:700}
+.prow .pnm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prow .pt{font-weight:600;cursor:pointer}.prow .pnote{color:var(--mute);font-size:12px}
+.prow .pact{display:flex;gap:4px;justify-content:flex-end;align-items:center}.prow .pact .qb{padding:1px 7px;font-size:11px;line-height:1.4}.prow .del{padding:1px}.prow .del svg{width:14px;height:14px}
+.prow .pmt{display:none}
+@media(max-width:719px){
+.prow{grid-template-columns:26px minmax(0,1fr) auto;gap:2px 8px;padding:6px 10px}
+.prow.phd{display:none}
+.prow .ptot,.prow .prec,.prow .pdue,.prow .pdly{display:none}
+.prow .pn{grid-row:1/4;align-self:start;padding-top:2px}
+.prow .pnm{grid-column:2;grid-row:1;font-size:15px}.prow .pbal{grid-column:3;grid-row:1;font-size:14px}
+.prow .pmt{display:block;grid-column:2/4;grid-row:2;font-size:12.5px;color:var(--mute)}
+.prow .pact{grid-column:2/4;grid-row:3;justify-content:flex-start;flex-wrap:wrap}
+.prow .pact .qb{font-size:13px;padding:5px 10px}
+}
 #rmbg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}
 #rmbox{background:var(--card);color:var(--ink);border-radius:12px;max-width:460px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 #rmbox h3{margin:0 0 4px;font-size:17px}#rmbox p{margin:0 0 10px;font-size:13px;color:var(--mute)}
@@ -209,8 +228,17 @@ textarea{min-height:60px;resize:vertical}
   .form{border-radius:14px}
 }
 @media(min-width:900px){
-  .item,.item.q{grid-template-columns:48px minmax(180px,2fr) minmax(120px,1.4fr) 150px minmax(0,1.8fr);grid-template-areas:"no t m st chk";padding:9px 16px;column-gap:14px;row-gap:0}
-  .st{justify-self:start}
+  .item,.item.q{grid-template-columns:40px minmax(160px,1.6fr) minmax(120px,1.3fr) minmax(90px,150px) auto;grid-template-areas:"no t m st chk";padding:2px 14px;column-gap:12px;row-gap:0;min-height:28px}
+  .st{justify-self:start;font-size:11px;padding:1px 9px}
+  .item .t{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .meta{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item:nth-child(even){background:color-mix(in srgb,var(--ink) 3%,transparent)}
+  .item.cc:nth-child(even){background:color-mix(in srgb,var(--cc) 10%,transparent)}
+  .item .qb{padding:1px 8px;font-size:11px;line-height:1.4}
+  .item .act{flex-wrap:nowrap;gap:4px}
+  .item .chk{width:20px;height:20px;font-size:12px}
+  .item .del{min-width:22px;height:22px;padding:1px}.item .del svg{width:14px;height:14px}
+  .sec h2{padding:5px 14px}
 }
 @media(max-width:719px){
   .menubtn{display:flex}
@@ -222,7 +250,7 @@ textarea{min-height:60px;resize:vertical}
   header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:6px 0 8px;margin-bottom:6px}
   .addbtn{padding:9px 14px}
   .addbtn.ghost{padding:9px 10px;font-size:12px}
-  .item{padding:10px 12px;row-gap:1px}
+  .item{padding:6px 12px;row-gap:0}
   .t{font-size:15px}
   .qb{padding:7px 12px;font-size:12.5px}
   .chk{width:28px;height:28px;font-size:15px}
@@ -253,7 +281,7 @@ textarea{min-height:60px;resize:vertical}
   .brand{font-size:18px}
   .addbtn{font-size:15px}
   .item.q .st{font-size:13px}
-  .item.q{grid-template-areas:"no t t" "no m m" "no st st" "no chk chk"}
+  .item.q{grid-template-areas:"no t t" "no m m" "no st st" "no chk chk";row-gap:1px}
 }
 </style>
 </head>
@@ -685,7 +713,7 @@ function row(t0,d,n,ro){
   var rc=ccOf(tkey(t));if(rc){it.className+=' cc';it.style.setProperty('--cc',rc)}
   it.appendChild(el('div','no',String(n)));
   var ti=el('div','t',t.title),m=el('div','meta');
-  ti.onclick=m.onclick=function(){openForm(t)};
+  ti.onclick=m.onclick=function(){openForm(t)};ti.title=t.title;
   if(!ro){
     if(one(t)&&!pk&&!ndT(t)&&st==='pending'&&t.due&&t.due<dk(d))m.appendChild(el('span','tag late','Overdue'));
     m.appendChild(document.createTextNode(describe(t,t0._doc)));
@@ -716,6 +744,24 @@ function row(t0,d,n,ro){
   }
   return it;
 }
+function payRow(t,n){
+  var T=dk(new Date()),pk=pkind(t),it=el('div','prow'),dd=delayOf(t,T),b=balOf(t),rc=ccOf(tkey(t));
+  if(rc)it.style.setProperty('--cc',rc);
+  it.appendChild(el('div','pn',String(n)));
+  var nm=el('div','pnm'),a=el('span','pt',t.title);a.onclick=function(){openForm(t)};nm.appendChild(a);
+  if(t.notes){var nn=el('span','pnote','  '+t.notes);nm.appendChild(nn);nm.title=t.title+' - '+t.notes}
+  it.appendChild(nm);
+  it.appendChild(el('div','pc ptot',t.amt?money(t.amt,t.cur):'-'));
+  it.appendChild(el('div','pc prec',paidOf(t)>0?money(paidOf(t),t.cur):'-'));
+  it.appendChild(el('div','pc pbal'+(t.amt&&b<=0?' z':''),t.amt?money(b,t.cur):'-'));
+  it.appendChild(el('div','pd pdue',t.due?fd(t.due):'-'));
+  it.appendChild(el('div','pd pdly'+(dd>0?' late':''),dd>0?dd+(dd===1?' day':' days'):'-'));
+  it.appendChild(el('div','pmt',(pk==='payable'?'To pay':pk==='legal'?'Legal':'Client')+(t.amt?' · Total '+money(t.amt,t.cur)+(paidOf(t)>0?' · '+(pk==='payable'?'Paid ':'Received ')+money(paidOf(t),t.cur):''):'')+(t.due?' · Due '+fd(t.due):'')+(dd>0?' · Late '+dd+' days':'')));
+  var ac=el('div','pact'),pb=el('button','qb','Part payment');pb.title=pk==='payable'?'Add part payment made':'Add part payment received';pb.onclick=function(){askPayment(t)};
+  var dn=el('button','qb done','Payment paid');dn.onclick=function(){setStatus(t,'done')};
+  ac.appendChild(pb);ac.appendChild(dn);ac.appendChild(delBtn(t));it.appendChild(ac);
+  return it;
+}
 function delBtn(t){
   var dl=el('button','del'),armed=false,tm=null;
   dl.innerHTML=svg('trash',16);dl.setAttribute('aria-label','Delete task');dl.title='Delete task';
@@ -741,7 +787,13 @@ function group(list,title,d,out,ro,dl,c,show){
     sec.appendChild(h);
   }
   if(!list.length)sec.appendChild(el('div','nodata','None'));
-  list.forEach(function(t,i){sec.appendChild(row(t,d,i+1,ro))});
+  var pcat=!ro&&list.length&&view.indexOf('cat:')===0&&payK(view.toLowerCase())&&payT(list[0]._src||list[0]);
+  if(pcat){
+    var hd=el('div','prow phd'),rc0=pkind(list[0]._src||list[0])==='payable'?'Paid':'Received';
+    ['#','Client / party','Total',rc0,'Balance','Due','Delay',''].forEach(function(x,i){hd.appendChild(el('div',['pn','pnm','pc ptot','pc prec','pc pbal','pd pdue','pd pdly','pact'][i],x))});
+    sec.appendChild(hd);
+    list.forEach(function(t,i){sec.appendChild(payRow(t._src||t,i+1))});
+  }else list.forEach(function(t,i){sec.appendChild(row(t,d,i+1,ro))});
   out.appendChild(sec);
 }
 var TN={special:'Special day',daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly',followup:'Follow-up',dated:'Specific date'};

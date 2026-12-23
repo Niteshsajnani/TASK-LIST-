@@ -55,6 +55,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .prow .pact{grid-column:2/4;grid-row:3;justify-content:flex-start;flex-wrap:wrap}
 .prow .pact .qb{font-size:13px;padding:5px 10px}
 }
+#rmbox .pyrow>select{flex:0 0 50%;width:50%;padding:4px 6px;font-size:13px}#rmbox .pyrow .pcol{flex:1 1 40%}
+.pimp{max-height:34vh;overflow:auto;margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.pcol{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.pimpsum{font-weight:600;margin:6px 0}
 #rmbg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}
 #rmbox{background:var(--card);color:var(--ink);border-radius:12px;max-width:460px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 #rmbox h3{margin:0 0 4px;font-size:17px}#rmbox p{margin:0 0 10px;font-size:13px;color:var(--mute)}
@@ -1092,6 +1095,7 @@ function tools(){
   var w=el('div','tools');
   if(view==='report'||view==='completed')w.appendChild(timeToggle());
   if(view.indexOf('cat:')===0&&payK(view.toLowerCase())){var cb2=ib('btn','plus','Commercials',15);cb2.onclick=function(){askComms(render)};w.appendChild(cb2)}
+  if(view.indexOf('cat:')===0&&payK(view.toLowerCase())){var ib3=ib('btn','plus','Import Excel',15);ib3.onclick=function(){askImport(view.slice(4))};w.appendChild(ib3)}
   [['pdf','PDF'],['xlsx','Excel'],['docx','Word']].forEach(function(x){var b=ib('btn','download',x[1],15);b.onclick=function(){exportView(view,x[0])};w.appendChild(b)});
   return w;
 }
@@ -1868,6 +1872,165 @@ function askComms(after){
     cfg.comms=clean;saveCfg();D.bg.remove();if(after)after();
   };
   [box,ad,er].forEach(function(x){D.bx.appendChild(x)});bt.appendChild(cn);bt.appendChild(ok);D.bx.appendChild(bt);
+}
+/* ---------- payment import (Excel / CSV) ---------- */
+var PIF=[['client','Client / party'],['comm','Commercial'],['amt','Total amount'],['rec','Received so far'],['bal','Balance still to receive'],['cur','Currency'],['due','Due date'],['late','Days (see below)'],['notes','Notes'],['kind','Type (client / legal / payable)'],['','Skip this column']];
+var PIA=[['rec',/receiv|paid|encaiss|re[cç]u|advance|avance|règlement|reglement|payment/i],['bal',/balance|solde|outstanding|remaining|reste|unpaid|impay/i],['late',/day|delay|late|retard|overdue|jour|age|ageing|aging/i],['due',/due|date|[ée]ch[ée]ance|deadline/i],['cur',/curr|devise|^cur$/i],['comm',/commercial|sales|agent|rep(resentative)?$|vendeur/i],['kind',/^type|kind|categor/i],['notes',/note|remark|comment|ref|descr|invoice|facture|observ/i],['amt',/total|amount|montant|value|valeur|sum/i],['client',/client|customer|name|nom|party|debt|d[ée]biteur|soci[ée]t|company|compte/i]];
+function pimpV(v){
+  if(v==null)return '';if(v instanceof Date)return v;
+  if(typeof v==='object'){if(v.result!=null)return pimpV(v.result);if(v.richText)return v.richText.map(function(x){return x.text}).join('');if(v.text!=null)return String(v.text);if(v.hyperlink)return String(v.hyperlink);return ''}
+  return v;
+}
+function p2(n){return (n<10?'0':'')+n}
+function pDate(v){
+  if(v instanceof Date&&!isNaN(v))return v.getUTCFullYear()+'-'+p2(v.getUTCMonth()+1)+'-'+p2(v.getUTCDate());
+  if(typeof v==='number'){if(v>20000&&v<80000){var d=new Date(Math.round((v-25569)*86400000));return pDate(d)}return ''}
+  v=String(v||'').trim();if(!v)return '';
+  var m=v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(m)return m[1]+'-'+p2(+m[2])+'-'+p2(+m[3]);
+  m=v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);if(m){var y=+m[3];if(y<100)y+=2000;if(+m[2]>=1&&+m[2]<=12&&+m[1]>=1&&+m[1]<=31)return y+'-'+p2(+m[2])+'-'+p2(+m[1])}
+  return '';
+}
+function pNum(v){
+  if(typeof v==='number')return v;if(v instanceof Date||v==null)return 0;
+  var x=String(v).replace(/[\s\u00a0\u202f]/g,'').replace(/[^0-9.,\-]/g,'');if(!x)return 0;
+  if(x.indexOf(',')>=0&&x.indexOf('.')>=0)x=x.replace(/,/g,'');
+  else if(x.indexOf(',')>=0){x=/,\d{1,2}$/.test(x)&&x.split(',').length===2?x.replace(',','.'):x.replace(/,/g,'')}
+  return parseFloat(x)||0;
+}
+function pCsv(txt){
+  txt=txt.replace(/^\ufeff/,'');var first=txt.split(/\r?\n/)[0]||'',dl=(first.split(';').length>first.split(',').length)?';':(first.split('\t').length>first.split(',').length?'\t':',');
+  var rows=[],r=[],c='',q=false;
+  for(var i=0;i<txt.length;i++){var ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch==='"')q=true;else if(ch===dl){r.push(c);c=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;r.push(c);c='';rows.push(r);r=[]}
+    else c+=ch}
+  if(c!==''||r.length){r.push(c);rows.push(r)}
+  return rows;
+}
+async function pReadFile(f){
+  var nm=(f.name||'').toLowerCase();
+  if(/\.(csv|txt)$/.test(nm))return pCsv(await f.text());
+  if(/\.xls$/.test(nm))throw new Error('Old .xls files are not supported. Open it in Excel and use Save As .xlsx, then try again.');
+  if(!(await loadLib('xlsx')))throw new Error('The Excel reader could not load. Check the internet connection, or save the file as .csv and import that.');
+  var wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
+  var ws=null;wb.eachSheet(function(w){if(!ws&&w.actualRowCount>0)ws=w});
+  if(!ws)throw new Error('This file has no data.');
+  var rows=[],nc=ws.columnCount;
+  ws.eachRow({includeEmpty:false},function(row){var a=[];for(var i=1;i<=nc;i++)a.push(pimpV(row.getCell(i).value));rows.push(a)});
+  return rows;
+}
+function pHead(rows){
+  var best=0,bi=0;
+  for(var i=0;i<Math.min(rows.length,10);i++){var n=0;(rows[i]||[]).forEach(function(c){if(typeof c==='string'&&c.trim()&&PIA.some(function(a){return a[1].test(c)}))n++});if(n>best){best=n;bi=i}}
+  return bi;
+}
+function pAuto(hdr){
+  var map=hdr.map(function(){return ''}),used={};
+  PIA.forEach(function(a){for(var i=0;i<hdr.length;i++){if(!map[i]&&!used[a[0]]&&typeof hdr[i]==='string'&&a[1].test(hdr[i])){map[i]=a[0];used[a[0]]=1;break}}});
+  return map;
+}
+function askImport(catName){
+  var D=dlg('Import payments from Excel','Columns needed: Client name, Commercial, Total amount, Due date (or days). Received amount and Currency are optional. The first row must be the column titles.'),er=el('div','err'),msg=el('div','small');
+  var bt=el('div','btns'),cn=el('button','btn','Close'),sm=el('button','btn','Download sample file'),ch=el('button','btn p','Choose Excel file');cn.type=sm.type=ch.type='button';
+  cn.onclick=function(){D.bg.remove()};
+  sm.onclick=async function(){
+    var rows=[['Client','Commercial','Total','Received','Currency','Due date','Notes'],['Client A','Ama',1200000,200000,'XOF','2026-12-01','Invoice 101'],['Client B','Kofi',850000,0,'XOF','2026-11-15','Invoice 102'],['Client C','Ama',3000,0,'USD','2026-12-20','']];
+    if(await loadLib('xlsx')){var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Payments');rows.forEach(function(r){ws.addRow(r)});ws.getRow(1).font={bold:true};ws.columns.forEach(function(c){c.width=18});ws.getColumn(6).numFmt='yyyy-mm-dd';saveBlob(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'payments-sample.xlsx')}
+    else saveBlob(new Blob([rows.map(function(r){return r.join(',')}).join('\n')],{type:'text/csv'}),'payments-sample.csv');
+  };
+  ch.onclick=function(){
+    var i=document.createElement('input');i.type='file';i.accept='.xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+    i.onchange=async function(){
+      if(!i.files||!i.files[0])return;er.textContent='';msg.textContent='Reading the file...';
+      try{var rows=await pReadFile(i.files[0]);msg.textContent='';pPreview(D,rows,catName,i.files[0].name)}
+      catch(e){msg.textContent='';er.textContent=(e&&e.message)||'Could not read this file.'}
+    };i.click();
+  };
+  D.bx.appendChild(msg);D.bx.appendChild(er);bt.appendChild(cn);bt.appendChild(sm);bt.appendChild(ch);D.bx.appendChild(bt);
+}
+function pPreview(D,rows,catName,fname){
+  rows=rows.filter(function(r){return r.some(function(c){return String(c==null?'':c).trim()!==''})});
+  if(rows.length<2){var e0=D.bx.querySelector('.err');if(e0)e0.textContent='No data rows found in this file.';return}
+  var hi=pHead(rows),hdr=rows[hi].map(function(c){return String(c instanceof Date?'':(c==null?'':c)).trim()}),body=rows.slice(hi+1),map=pAuto(hdr);
+  D.bx.textContent='';D.bx.appendChild(el('h3',null,'Import payments'));
+  D.bx.appendChild(el('p',null,fname+' - '+body.length+' rows found. Check that each column is matched correctly.'));
+  var box=el('div','pimp');
+  hdr.forEach(function(h,i){
+    if(!h&&!body.some(function(r){return String(r[i]==null?'':r[i]).trim()}))return;
+    var w=el('div','pyrow'),lb=el('span','pcol',(h||'Column '+(i+1))+'  ('+(function(){for(var k=0;k<body.length;k++){var v=body[k][i];if(v!=null&&String(v).trim()!==''){return v instanceof Date?pDate(v):String(v).slice(0,18)}}return 'empty'})()+')'),sel=el('select');
+    PIF.forEach(function(f){var o=el('option',null,f[1]);o.value=f[0];sel.appendChild(o)});
+    sel.value=map[i]||'';sel.onchange=function(){map[i]=sel.value;upd()};
+    w.appendChild(lb);w.appendChild(sel);box.appendChild(w);
+  });
+  D.bx.appendChild(box);
+  var o1=el('div','pyrow'),kd=el('select');[['client','Client payments (commercial wise)'],['legal','Legal cases'],['payable','Payments to pay']].forEach(function(x){var o=el('option',null,x[1]);o.value=x[0];kd.appendChild(o)});kd.onchange=upd;
+  o1.appendChild(el('span','pcol','Rows without a Type column are'));o1.appendChild(kd);
+  var o2=el('div','pyrow'),dd=el('select');[['late','Days = days LATE (overdue)'],['left','Days = days LEFT until due']].forEach(function(x){var o=el('option',null,x[1]);o.value=x[0];dd.appendChild(o)});dd.onchange=upd;
+  o2.appendChild(el('span','pcol','If a Days column is used'));o2.appendChild(dd);
+  var o3=el('div','pyrow'),cu=el('input');cu.value=cfg.lastCur||'XOF';cu.autocomplete='off';cu.name='pc'+Math.random().toString(36).slice(2,6);cu.style.maxWidth='90px';cu.oninput=upd;
+  o3.appendChild(el('span','pcol','Currency when the file has none'));o3.appendChild(cu);
+  var o4=el('label','pyrow'),up=el('input');up.type='checkbox';up.checked=true;up.onchange=upd;o4.appendChild(up);o4.appendChild(el('span',null,' Update payments that already exist (same client and commercial) instead of adding them again. Received amounts in the file replace the old ones.'));
+  [o1,o2,o3,o4].forEach(function(x){D.bx.appendChild(x)});
+  var sum=el('div','small pimpsum'),er=el('div','err');D.bx.appendChild(sum);D.bx.appendChild(er);
+  var bt=el('div','btns'),cn=el('button','btn','Cancel'),ok=el('button','btn p','Import now');cn.type=ok.type='button';cn.onclick=function(){D.bg.remove()};bt.appendChild(cn);bt.appendChild(ok);D.bx.appendChild(bt);
+  function plan(){
+    var ix={};map.forEach(function(f,i){if(f&&!ix[f])ix[f]=i+1});
+    var T=dk(new Date()),L=[],skip=0,lc=(catName||'').toLowerCase(),comms=(cfg.comms||[]).slice();
+    function g(r,f){return ix[f]?r[ix[f]-1]:''}
+    function gs(r,f){var v=g(r,f);return v instanceof Date?'':String(v==null?'':v).trim()}
+    function dAdd(n){var d=new Date();d.setDate(d.getDate()+n);return dk(d)}
+    body.forEach(function(r){
+      var nm=gs(r,'client');if(!nm){skip++;return}
+      var kt=gs(r,'kind').toLowerCase(),pk=kt?(/legal|case|court|avocat|lawyer|litig/.test(kt)?'legal':/pay|supplier|creditor|fournisseur|owe/.test(kt)&&!/receiv/.test(kt)?'payable':'client'):kd.value;
+      var cm=pk==='client'?gs(r,'comm'):'';
+      if(cm){var ex=comms.filter(function(c){return c.toLowerCase()===cm.toLowerCase()})[0];if(ex)cm=ex;else comms.push(cm)}
+      var amt=pNum(g(r,'amt')),rec=pNum(g(r,'rec')),bal=ix.bal?pNum(g(r,'bal')):null;
+      if(!ix.amt&&bal!=null){amt=bal+rec}else if(ix.amt&&bal!=null&&!ix.rec){rec=Math.max(0,amt-bal)}
+      var due=pDate(g(r,'due'));
+      if(!due&&ix.late){var rv=g(r,'late'),n=pNum(rv);if(String(rv==null?'':rv).trim()!==''){due=dAdd(dd.value==='late'?-Math.round(n):Math.round(n))}}
+      L.push({nm:nm,pk:pk,cm:cm,amt:amt,rec:rec,hasRec:!!ix.rec||(ix.bal&&!ix.amt?false:(ix.amt&&ix.bal)),cur:(gs(r,'cur').toUpperCase()||cu.value.trim().toUpperCase()||'XOF'),due:due,notes:gs(r,'notes')});
+    });
+    var pend=tasks.filter(function(t){return tkey(t)==='cat:'+lc&&t.status!=='done'}),add=[],upn=[],seen={};
+    L.forEach(function(x){
+      var key=x.nm.toLowerCase()+'|'+x.cm.toLowerCase(),m=up.checked?pend.filter(function(t){return t.title.toLowerCase()===x.nm.toLowerCase()&&(t.comm||'').toLowerCase()===x.cm.toLowerCase()&&pkind(t)===x.pk})[0]:null;
+      if(m&&!seen[m.id]){seen[m.id]=1;upn.push([m,x])}else add.push(x);
+    });
+    return {add:add,upd:upn,skip:skip,comms:comms,ix:ix};
+  }
+  function upd(){
+    var p=plan();er.textContent='';
+    if(!p.ix.client){sum.textContent='Choose which column is the Client / party name.';return}
+    sum.textContent=p.add.length+' will be added, '+p.upd.length+' will be updated'+(p.skip?', '+p.skip+' skipped (no client name)':'')+'.';
+  }
+  upd();
+  ok.onclick=function(){
+    var p=plan();if(!p.ix.client){er.textContent='Choose which column is the Client / party name.';return}
+    var T=dk(new Date()),out=[];
+    function fill(t,x){
+      t.title=x.nm;t.pkind=x.pk;t.comm=x.cm;t.amt=x.amt;t.cur=x.cur;
+      if(x.due)t.due=x.due;else if(t.due==null)t.due='';
+      if(x.notes)t.notes=x.notes;
+      if(p.ix.rec||(p.ix.bal&&x.rec>0))t.pays=x.rec>0?[{d:T,a:x.rec,n:'Imported'}]:[];
+      else if(!t.pays)t.pays=[];
+    }
+    p.upd.forEach(function(a){var t=Object.assign({},a[0]);fill(t,a[1]);var i=tasks.findIndex(function(y){return y.id===t.id});tasks[i]=t;out.push(t)});
+    p.add.forEach(function(x,k){
+      var t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+k,title:x.nm,type:'custom',cat:catName,notes:'',done:[],dlog:{},dtm:{},created:Date.now()+k,status:'pending',hist:[],stDate:T,doneAt:null,doneTm:null,person:'',pays:[]};
+      fill(t,x);if(!t.due)t.due='';tasks.push(t);out.push(t);
+    });
+    var cc=(cfg.comms||[]).length!==p.comms.length;if(cc)cfg.comms=p.comms;
+    if(out.length&&out[out.length-1].cur&&cfg.lastCur!==out[out.length-1].cur){cfg.lastCur=out[out.length-1].cur;cc=true}
+    if(cc)saveCfg();
+    render();lsSave();
+    if(sb&&!local&&out.length){
+      var chunks=[];for(var i=0;i<out.length;i+=200)chunks.push(out.slice(i,i+200));
+      chunks.reduce(function(pr,c){return pr.then(function(){return cloudPush(c)}).then(function(r){if(r&&r.error)cloudErr(r.error)})},Promise.resolve());
+    }
+    D.bx.textContent='';D.bx.appendChild(el('h3',null,'Import finished'));
+    D.bx.appendChild(el('p',null,p.add.length+' payments added, '+p.upd.length+' updated'+(p.skip?', '+p.skip+' skipped.':'.')+' They are now listed commercial wise.'));
+    var b2=el('div','btns'),c2=el('button','btn p','Close');c2.type='button';c2.onclick=function(){D.bg.remove()};b2.appendChild(c2);D.bx.appendChild(b2);
+  };
 }
 function askRemarks(t,cb){
   var old=document.getElementById('rmbg');if(old)old.remove();

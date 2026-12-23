@@ -41,6 +41,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 #rmbox h3{margin:0 0 4px;font-size:17px}#rmbox p{margin:0 0 10px;font-size:13px;color:var(--mute)}
 #rmbox textarea{width:100%;min-height:110px;box-sizing:border-box}
 #rmbox .err{min-height:18px}
+#rmbox label{display:block;font-size:12.5px;margin:8px 0 3px;color:var(--mute)}#rmbox input{width:100%;box-sizing:border-box}
+#rmbox .pyrow{display:flex;gap:8px;align-items:center;margin:5px 0;font-size:13px}#rmbox .pyrow span{flex:1}#rmbox .pyrow input{width:auto}
+#rmbox{max-height:90vh;overflow:auto}
 #rmbox .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
 #nav.sb{--sbg:#185FA5;background:var(--sbg);border-right:0;color:#fff}
 :root[data-theme="dark"] #nav.sb{--sbg:#123F6B}
@@ -309,6 +312,15 @@ textarea{min-height:60px;resize:vertical}
         
       </div>
       <div id="g-vap" class="hide"><label class="nd" for="f-vap"><input id="f-vap" type="checkbox" style="width:auto"> Visa applied (applied for it, shows in the Visa applied list)</label></div>
+      <div id="g-pay2" class="hide">
+        <label for="f-pkind">Payment type</label>
+        <select id="f-pkind"><option value="client">Client payment follow up (by commercial)</option><option value="legal">Legal case payment follow up</option><option value="payable">Payment I have to pay</option></select>
+        <div id="g-comm"><label for="f-comm">Commercial</label><div class="row"><select id="f-comm"></select><button type="button" class="btn" id="f-commb">Edit commercials</button></div></div>
+        <label for="f-amt">Total amount and currency</label>
+        <div class="row"><input id="f-amt" type="number" step="any" min="0" inputmode="decimal" placeholder="Amount"><input id="f-cur" list="curs" maxlength="6" placeholder="Currency" style="max-width:110px"></div>
+        <datalist id="curs"><option value="XOF"><option value="USD"><option value="EUR"><option value="GHS"><option value="CNY"><option value="INR"><option value="GBP"></datalist>
+        <div id="f-paysum" class="small" style="color:var(--mute);font-size:12.5px;margin-top:4px"></div>
+      </div>
       <div id="g-mtm" class="hide"><label for="f-mtm">Meeting time</label><input id="f-mtm" type="time"></div>
       <div id="g-rem" class="hide"><label for="f-rem">Meeting remarks (filled when the meeting is done)</label><textarea id="f-rem" maxlength="1500" style="min-height:80px"></textarea></div>
       <div id="g-pay" class="hide"><label for="f-pay">Payment done till (optional, for contracts paid every 3 or 6 months)</label><input id="f-pay" type="date"></div>
@@ -650,6 +662,11 @@ function describe(t,doc){
       if(t.entry)p.unshift('Entered: '+fd(t.entry));
       if(!t.due&&!t.due2&&!t.carteNA&&!t.vAp&&!t.cAp)p.push('No date');
     }else if(ndT(t)){var ag=ageTxt(t);if(ag)p.push(ag)}
+    else if(pf&&pf.pay){
+      var pk3=pkind(t);p.push(pk3==='payable'?'To pay':pk3==='legal'?'Legal case':'Client'+(t.comm?' of '+t.comm:''));
+      if(t.amt){p.push('Total '+money(t.amt,t.cur));if(paidOf(t)>0)p.push((pk3==='payable'?'Paid ':'Received ')+money(paidOf(t),t.cur));p.push('Balance '+money(balOf(t),t.cur))}
+      if(t.due)p.push('Due '+fd(t.due));
+    }
     else if(pf&&pf.mtg){p.push(t.due?fd(t.due)+(t.mtm?' at '+t.mtm:''):'No date');if(t.rem)p.push('Remarks: '+(t.rem.length>110?t.rem.slice(0,110)+'...':t.rem))}
     else{p.push(t.due?(pf&&pf.kind==='exp'?'Expires ':'Due ')+fd(t.due):'No date');if(pf&&pf.kind==='exp'&&t.payTill&&!(t.due&&t.due<=dk(d)))p.push((t.payTill<=dk(d)?'Payment due since ':'Payment done till ')+fd(t.payTill))}
   }
@@ -686,6 +703,7 @@ function row(t0,d,n,ro){
   if(!ro&&!NOACT){
     var act=el('div','act'),cur=sval(t);
     if(q){
+      if(pf&&pf.pay&&cur!=='done'){var pb=el('button','qb',pkind(t)==='payable'?'Add part payment made':'Add part payment received');pb.onclick=function(){askPayment(t)};act.appendChild(pb)}
       qbtns(t).forEach(function(v){
         var b=el('button','qb'+(v==='done'?' done':'')+(cur===v?' on':''),labelOf(v,tkey(t)));
         b.onclick=function(){setStatus(t,v)};
@@ -742,7 +760,7 @@ var DEFCATS=[['Orders','package'],['Invoice Pending','receipt'],['Payment Follow
 var SHORT={'meeting schedule':'Meetings','payment follow up':'Payments','invoice pending':'Invoice','visa and carte sejour':'Visa & Carte','contract expire':'Contracts','accounts pending work':'Accounts','legal and contract expire date':'Legal','regular follow up':'Regular follow'};
 function shortOf(c){return SHORT[c.toLowerCase()]||c}
 var PROF={
-  'payment follow up':{kind:'flow',btn:['Payment follow','done'],done:'Payment received / Paid',ex:['Payment follow'],noHold:true},
+  'payment follow up':{kind:'flow',btn:['done'],done:'Payment paid',ex:[],noHold:true,pay:true},
   'orders':{kind:'flow',btn:['Order pending follow up','Goods on route','done'],done:'Goods received',ex:['Order pending follow up','Goods on route'],noHold:true,
     cols:[{h:'Order pending follow up',v:'Order pending follow up',c:'y'},{h:'Goods on route',v:'Goods on route',c:'y'}]},
   'invoice pending':{kind:'flow',btn:['Invoice pending','done'],done:'Invoice received',ex:['Invoice pending'],noHold:true},
@@ -753,6 +771,15 @@ var PROF={
   'meeting schedule':{kind:'flow',btn:['done'],done:'Meeting done',ex:[],noHold:true,mtg:true},
   'visa and carte sejour':{kind:'docs'}
 };
+var CURS=['XOF','USD','EUR','GHS','CNY','INR','GBP'];
+function payT(t){var p=profOf(t);return !!(p&&p.pay)}
+function payK(k){var p=profK(k);return !!(p&&p.pay)}
+function pkind(t){return t.pkind==='legal'||t.pkind==='payable'?t.pkind:'client'}
+function paidOf(t){return (t.pays||[]).reduce(function(a,p){return a+(Number(p.a)||0)},0)}
+function balOf(t){return Math.max(0,Math.round(((Number(t.amt)||0)-paidOf(t))*100)/100)}
+function money(a,c){return (c?c+' ':'')+Number(a).toLocaleString('en-US',{maximumFractionDigits:2})}
+function delayOf(t,T){return t.due&&t.due<T?Math.round((ymd(T)-ymd(t.due))/864e5):0}
+function sumBal(list){var m={};list.forEach(function(t){var b=balOf(t);if(b>0)m[t.cur||'']=(m[t.cur||'']||0)+b});var k=Object.keys(m);return k.length?k.map(function(c){return money(m[c],c)}).join(', '):'0'}
 function mtgT(t){var p=profOf(t);return !!(p&&p.mtg)}
 function mtgK(k){var p=profK(k);return !!(p&&p.mtg)}
 function profOf(t){return t.type==='custom'&&t.cat&&PROF[t.cat.toLowerCase()]||null}
@@ -762,6 +789,14 @@ function carteOk(t,T){return !!((t.due2&&t.due2>T&&!t.cAp)||(t.cAp&&t.cTmp&&t.cT
 function chipOf(t0,d){
   var t=t0._src||t0,pf=profOf(t);if(!pf)return null;
   var T=dk(d);
+  if(pf.pay){
+    if(sval(t)==='done')return null;
+    var bb=balOf(t),dd=delayOf(t,T);
+    if(t.amt&&bb<=0)return ['Fully paid, press Payment paid','st-d'];
+    if(dd>0)return ['Late '+dd+' day'+(dd>1?'s':'')+(t.amt?' · '+money(bb,t.cur):''),'st-p'];
+    if(t.amt)return ['Balance '+money(bb,t.cur),'st-o'];
+    return null;
+  }
   if(pf.mtg){if(sval(t)==='done')return null;if(!t.due)return null;var mm=t.mtm?' · '+t.mtm:'';return t.due<T?['Past, not marked done'+mm,'st-p']:t.due===T?['Today'+mm,'st-d']:[fd(t.due)+mm,'st-o']}
   if(pf.kind==='exp'){
     if(t0._msg)return [t0._msg,'st-p'];
@@ -947,6 +982,16 @@ function secs(v,d){
   }
   if(v.indexOf('cat:')===0){
     var n=v.slice(4),pf=PROF[n.toLowerCase()],cset=P(function(t){return inCat(t,n)});
+    if(pf&&pf.pay){
+      var pe4=cset.filter(function(t){return !done(t)}),srt=function(a,b){return delayOf(b,T)-delayOf(a,T)||(a.due||'9999').localeCompare(b.due||'9999')};
+      var cl=pe4.filter(function(t){return pkind(t)==='client'}),nms=(cfg.comms||[]).slice(),o4=[];
+      cl.forEach(function(t){if(t.comm&&nms.indexOf(t.comm)<0)nms.push(t.comm)});
+      nms.forEach(function(nm){var l=cl.filter(function(t){return t.comm===nm}).sort(srt);if(l.length)o4.push({h:'Commercial '+nm+' · Balance '+sumBal(l),l:l})});
+      var nc=cl.filter(function(t){return !t.comm}).sort(srt);if(nc.length)o4.push({h:'No commercial · Balance '+sumBal(nc),l:nc});
+      var lg=pe4.filter(function(t){return pkind(t)==='legal'}).sort(srt);if(lg.length)o4.push({h:'Legal cases · Balance '+sumBal(lg),l:lg});
+      var pb2=pe4.filter(function(t){return pkind(t)==='payable'}).sort(srt);if(pb2.length)o4.push({h:'Payments to pay · Balance '+sumBal(pb2),l:pb2});
+      return o4;
+    }
     if(pf&&pf.mtg){
       var bM2=function(a,b){return (a.due||'').localeCompare(b.due||'')||(a.mtm||'').localeCompare(b.mtm||'')},pe2=cset.filter(function(t){return !done(t)}).sort(bM2);
       return [{h:'Past, not marked done',c:'r',l:pe2.filter(function(t){return t.due&&t.due<T})},{h:'Today',c:'y',l:pe2.filter(function(t){return t.due===T})},{h:'Upcoming',l:pe2.filter(function(t){return t.due&&t.due>T})},{h:'No date',l:pe2.filter(function(t){return !t.due})}];
@@ -994,6 +1039,7 @@ function timeToggle(){
 function tools(){
   var w=el('div','tools');
   if(view==='report'||view==='completed')w.appendChild(timeToggle());
+  if(view.indexOf('cat:')===0&&payK(view.toLowerCase())){var cb2=ib('btn','plus','Commercials',15);cb2.onclick=function(){askComms(render)};w.appendChild(cb2)}
   [['pdf','PDF'],['xlsx','Excel'],['docx','Word']].forEach(function(x){var b=ib('btn','download',x[1],15);b.onclick=function(){exportView(view,x[0])};w.appendChild(b)});
   return w;
 }
@@ -1555,7 +1601,7 @@ function build(v,d,only){
     title:v==='report'?'Report: '+fdl(day):v==='tomorrow'&&!only?'Tomorrow Tasks: '+fdl(dk(tom(d))):(only||vtitle(v)),
     cols:(PF.rt&&(v==='report'||v==='completed'))?['No.','Task','Type','Completed at']:['No.','Task','Type'],
     secs:secs(v,v==='tomorrow'?tom(d):d).filter(function(s){return !only||s.h===only}).map(function(s){return {h:s.h,rows:s.l.map(function(t,i){
-      var r=[i+1,t.title,tname(t)];
+      var r=[i+1,t.title+(payT(t)&&t.amt?' ['+(t.comm?t.comm+', ':'')+'Total '+money(t.amt,t.cur)+', Balance '+money(balOf(t),t.cur)+']':''),tname(t)];
       if(PF.rt&&(v==='report'||v==='completed')){var u=t._src||t;r.push(v==='report'?tmOf(u,day):(one(u)&&u.doneAt?fd(u.doneAt)+(u.doneTm?' '+u.doneTm:''):''))}
       return r}).filter(function(){return true})}})};
 }
@@ -1709,6 +1755,68 @@ function labelOf(v,k){var p=profK(k);return v==='done'?((p&&p.done)||'Completed'
 function qDefault(k){var p=profK(k);return p&&p.btn?p.btn.slice():[(cfg.st[k]||[])[0]||'hold','done']}
 function qOf(k){var q=cfg.q&&cfg.q[k];return q?q.slice(0,3):qDefault(k)}
 function qbtns(t){return qOf(tkey(t)).filter(Boolean)}
+function dlg(title,sub){
+  var old=document.getElementById('rmbg');if(old)old.remove();
+  var bg=el('div');bg.id='rmbg';var bx=el('div');bx.id='rmbox';
+  bx.appendChild(el('h3',null,title));if(sub)bx.appendChild(el('p',null,sub));
+  bg.appendChild(bx);bg.onclick=function(e){if(e.target===bg)bg.remove()};document.body.appendChild(bg);
+  return {bg:bg,bx:bx};
+}
+function fld(lab,type,val,ph){var w=el('div'),l=el('label',null,lab),i=el('input');i.type=type;if(val!=null)i.value=val;if(ph)i.placeholder=ph;i.autocomplete='off';i.name='f'+Math.random().toString(36).slice(2,7);if(type==='number'){i.step='any';i.min='0';i.inputMode='decimal'}w.appendChild(l);w.appendChild(i);w.input=i;return w}
+function askPayment(t){
+  var cur=t,pk=pkind(t),T=dk(new Date());
+  var D=dlg(pk==='payable'?'Part payment made':'Part payment received',t.title);
+  var info=el('p',null),list=el('div'),er=el('div','err');
+  var a=fld('Amount ('+(t.cur||'')+')','number','', 'e.g. 500000'),dt=fld('Date','date',T),nt=fld('Note (optional)','text','');
+  function paint(){
+    info.textContent=cur.amt?'Total '+money(cur.amt,cur.cur)+' · '+(pk==='payable'?'Paid ':'Received ')+money(paidOf(cur),cur.cur)+' · Balance '+money(balOf(cur),cur.cur):'No total amount set on this task. Edit the task to add one.';
+    list.textContent='';
+    (cur.pays||[]).forEach(function(p,i){
+      var r=el('div','pyrow'),x=el('button','btn','Remove');x.type='button';
+      r.appendChild(el('span',null,fd(p.d)+' · '+money(p.a,cur.cur)+(p.n?' · '+p.n:'')));
+      x.onclick=function(){var c=Object.assign({},cur);c.pays=(cur.pays||[]).filter(function(_,j){return j!==i});save(c);cur=c;paint()};
+      r.appendChild(x);list.appendChild(r);
+    });
+  }
+  paint();
+  var bt=el('div','btns'),cn=el('button','btn','Close'),ok=el('button','btn p','Save payment');cn.type=ok.type='button';
+  cn.onclick=function(){D.bg.remove()};
+  ok.onclick=function(){
+    var v=parseFloat(a.input.value);
+    if(!(v>0)){er.textContent='Enter the amount.';return}
+    if(cur.amt&&v>balOf(cur)+0.005){er.textContent='This is more than the balance ('+money(balOf(cur),cur.cur)+').';return}
+    var c=Object.assign({},cur);c.pays=(cur.pays||[]).concat([{d:dt.input.value||T,a:v,n:nt.input.value.trim()}]);save(c);D.bg.remove();
+  };
+  [info,a,dt,nt,er,list].forEach(function(x){D.bx.appendChild(x)});bt.appendChild(cn);bt.appendChild(ok);D.bx.appendChild(bt);
+  setTimeout(function(){try{a.input.focus()}catch(e){}},50);
+}
+function askComms(after){
+  var D=dlg('Commercials','Add, rename or remove the commercial names. Renaming also updates their clients.');
+  var rows=(cfg.comms||[]).map(function(n){return {o:n,n:n}}),box=el('div'),er=el('div','err');
+  function paint(){
+    box.textContent='';
+    rows.forEach(function(r,i){
+      var w=el('div','pyrow'),inp=el('input');inp.value=r.n;inp.autocomplete='off';inp.name='c'+i+Math.random().toString(36).slice(2,6);inp.style.flex='1';
+      inp.oninput=function(){r.n=inp.value};
+      var x=el('button','btn','Remove');x.type='button';x.onclick=function(){rows.splice(i,1);paint()};
+      w.appendChild(inp);w.appendChild(x);box.appendChild(w);
+    });
+  }
+  paint();
+  var ad=el('div','pyrow'),ni=el('input');ni.placeholder='New commercial name';ni.autocomplete='off';ni.name='cn'+Math.random().toString(36).slice(2,6);ni.style.flex='1';
+  var ab=el('button','btn','Add');ab.type='button';
+  ab.onclick=function(){var v=ni.value.trim();if(!v)return;if(rows.some(function(r){return r.n.toLowerCase()===v.toLowerCase()})){er.textContent='That name is already in the list.';return}er.textContent='';rows.push({o:null,n:v});ni.value='';paint()};
+  ad.appendChild(ni);ad.appendChild(ab);
+  var bt=el('div','btns'),cn=el('button','btn','Cancel'),ok=el('button','btn p','Save names');cn.type=ok.type='button';
+  cn.onclick=function(){D.bg.remove()};
+  ok.onclick=function(){
+    var seen={},clean=[];
+    for(var i=0;i<rows.length;i++){var v=rows[i].n.trim();if(!v){er.textContent='A name is empty. Remove it or type a name.';return}if(seen[v.toLowerCase()]){er.textContent='Two commercials have the same name: '+v;return}seen[v.toLowerCase()]=1;clean.push(v)}
+    rows.forEach(function(r){var v=r.n.trim();if(r.o&&r.o!==v)tasks.filter(function(t){return t.comm===r.o}).forEach(function(t){var c=Object.assign({},t);c.comm=v;save(c)})});
+    cfg.comms=clean;saveCfg();D.bg.remove();if(after)after();
+  };
+  [box,ad,er].forEach(function(x){D.bx.appendChild(x)});bt.appendChild(cn);bt.appendChild(ok);D.bx.appendChild(bt);
+}
 function askRemarks(t,cb){
   var old=document.getElementById('rmbg');if(old)old.remove();
   var bg=el('div');bg.id='rmbg';var bx=el('div');bx.id='rmbox';
@@ -1726,6 +1834,7 @@ function setStatus(t,val,rem){
   if(val==='done'&&rem==null&&mtgT(t)&&sval(t)!=='done'){askRemarks(t,function(r){setStatus(t,val,r)});return}
   var T=dk(new Date()),c=Object.assign({},t),h=(t.hist||[]).slice(),cur=sval(t);
   if(rem!=null)c.rem=rem;
+  if(val==='done'&&payT(t)&&sval(t)!=='done'&&t.amt&&balOf(t)>0)c.pays=(t.pays||[]).concat([{d:T,a:balOf(t),n:'Final payment'}]);
   if(cur===val){
     c.status='pending';c.doneAt=null;c.doneTm=null;c.stDate=null;
     for(var i=h.length-1;i>=0;i--)if(h[i].d===T&&h[i].s===labelOf(val,tkey(t))){h.splice(i,1);break}
@@ -1759,6 +1868,7 @@ function fillStatus(key,rec,want){
   st.value=o.some(function(x){return x[0]===want})?want:'pending';
   $('#g-newst').classList.toggle('hide',st.value!=='__newst');
 }
+var LASTPY=false;
 function syncGroups(){
   var ty=$('#f-type').value,one1=oneT(ty),sp=ty==='special';
   $('#g-sp').classList.toggle('hide',!sp);
@@ -1779,17 +1889,25 @@ function syncGroups(){
   $('#g-st').classList.toggle('hide',nost);
   $('#g-q').classList.toggle('hide',!one1||nost);
   $('#g-due2').classList.toggle('hide',pk!=='docs');
+  var py=!!(pf&&pf.pay);
+  if(py&&!LASTPY&&!editing){$('#f-nodate').checked=true;$('#f-nodate').dispatchEvent(new Event('change'))}
+  LASTPY=py;$('#g-pay2').classList.toggle('hide',!py);$('#g-comm').classList.toggle('hide',!py||$('#f-pkind').value!=='client');
   var mt=!!(pf&&pf.mtg);$('#g-mtm').classList.toggle('hide',!mt);$('#g-rem').classList.toggle('hide',!mt);
   $('#g-pay').classList.toggle('hide',pk!=='exp');
   $('#g-entry').classList.toggle('hide',pk!=='docs');$('#g-vap').classList.toggle('hide',pk!=='docs');
   $('#nd-row').classList.toggle('hide',pk==='docs'||mt);
-  $('#lb-due').textContent=pk==='docs'?'Visa expiry date':pk==='exp'?'Contract expiry date':mt?'Meeting date':'Date';
+  $('#lb-due').textContent=pk==='docs'?'Visa expiry date':pk==='exp'?'Contract expiry date':mt?'Meeting date':py?'Due date (used to count the delay)':'Date';
   if(pk==='docs'&&$('#f-due').value===dk(new Date())&&!(editing&&editing.due===dk(new Date())))$('#f-due').value='';
   if(one1)fillQ(catKey(ty));
   fillStatus(catKey(ty),!one1,$('#f-status').value);
 }
+function fillComm(want){
+  var sel=$('#f-comm'),l=(cfg.comms||[]).slice();if(want&&l.indexOf(want)<0)l.push(want);
+  sel.textContent='';var o0=el('option',null,'No commercial');o0.value='';sel.appendChild(o0);
+  l.forEach(function(n){var o=el('option',null,n);o.value=n;sel.appendChild(o)});sel.value=want||'';
+}
 function openForm(t){
-  editing=t||null;
+  editing=t||null;LASTPY=false;
   $('#ftitle').textContent=t?'Edit task':'New task';
   $('#f-title').value=t?t.title:'';
   buildTypes();
@@ -1799,6 +1917,8 @@ function openForm(t){
   $('#f-due').value=t&&t.due?t.due:dk(new Date());
   $('#f-due2').value=t&&t.due2?t.due2:'';
   $('#f-pay').value=t&&t.payTill?t.payTill:'';
+  $('#f-pkind').value=t&&t.pkind?t.pkind:'client';fillComm(t&&t.comm||'');$('#f-amt').value=t&&t.amt?t.amt:'';$('#f-cur').value=t&&t.cur?t.cur:(cfg.lastCur||'XOF');
+  $('#f-paysum').textContent=t&&(t.pays||[]).length?'Payments so far: '+(t.pays||[]).map(function(p){return fd(p.d)+' '+money(p.a,t.cur)}).join(' · ')+'. Use Add part payment on the list to add or remove one.':'';
   $('#f-mtm').value=t&&t.mtm?t.mtm:'';$('#f-rem').value=t&&t.rem?t.rem:'';
   $('#f-cna').checked=!!(t&&t.carteNA);$('#f-due2').disabled=$('#f-cna').checked;
   $('#f-vap').checked=!!(t&&t.vAp);$('#f-cap').checked=!!(t&&t.cAp&&!t.carteNA);$('#f-cap').disabled=$('#f-cna').checked;
@@ -1850,7 +1970,8 @@ function applyVoice(tx){
 $('#mic-title').onclick=function(){listen(function(tx){var v=$('#f-title').value;$('#f-title').value=(v?v+' ':'')+tx},this)};
 $('#mic-notes').onclick=function(){listen(function(tx){var v=$('#f-notes').value;$('#f-notes').value=(v?v+' ':'')+tx},this)};
 $('#vadd').onclick=function(){openForm(null);listen(applyVoice,this)};
-$('#f-type').onchange=syncGroups;
+$('#f-type').onchange=syncGroups;$('#f-pkind').onchange=syncGroups;
+$('#f-commb').onclick=function(){askComms(function(){fillComm($('#f-comm').value)})};
 $('#srch').onfocus=function(){this.removeAttribute('readonly')};
 $('#srch').value='';
 $('#srch').oninput=function(){searchQ=this.value.trim();$('#sclr').classList.toggle('hide',!searchQ);render()};
@@ -1918,6 +2039,7 @@ $('#f-save').onclick=function(){
     var pf2=cat?PROF[cat.toLowerCase()]:null,pk2=pf2&&pf2.kind;
     if(pk2==='exp')t.payTill=$('#f-pay').value||'';
     if(pk2==='docs'){t.due=$('#f-due').value||'';t.carteNA=$('#f-cna').checked;t.vAp=$('#f-vap').checked;t.cAp=!t.carteNA&&$('#f-cap').checked;t.cApDate=t.cAp?($('#f-capd').value||dk(new Date())):'';t.cTmp=t.cAp?($('#f-ctmp').value||''):'';t.due2=t.carteNA?'':($('#f-due2').value||'');t.entry=$('#f-entry').value||''}
+    else if(payK(qkey)){var pkk=$('#f-pkind').value;t.due=$('#f-nodate').checked?'':($('#f-due').value||'');t.pkind=pkk;t.comm=pkk==='client'?$('#f-comm').value:'';t.amt=parseFloat($('#f-amt').value)||0;t.cur=($('#f-cur').value.trim().toUpperCase()||'XOF');t.pays=(editing&&editing.pays)||[];if(cfg.lastCur!==t.cur){cfg.lastCur=t.cur;saveCfg()}}
     else if(mtgK(qkey)){t.due=$('#f-due').value||dk(new Date());t.mtm=$('#f-mtm').value||'';t.rem=$('#f-rem').value.trim()}
     else if(ndKey(qkey))t.due='';
     else t.due=$('#f-nodate').checked?'':($('#f-due').value||dk(new Date()));

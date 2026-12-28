@@ -339,6 +339,7 @@ textarea{min-height:60px;resize:vertical}
       <div class="chips" id="f-months"></div></div>
     <div id="g-dom" class="hide"><label>Days of the month (select one or more)</label>
       <div class="chips dom" id="f-doms"></div></div>
+    <div id="g-fud" class="hide"><label for="f-fu" id="lb-fud">Follow-up date (optional)</label><input id="f-fu" type="date"><div class="small" style="color:var(--mute);font-size:12.5px;margin-top:3px">On this date the task shows in Today Programme, and the day before in Tomorrow.</div></div>
     <div id="g-fu" class="hide">
       <div class="row">
         <div><label for="f-due" id="lb-due">Date</label><input id="f-due" type="date"><label class="nd" id="nd-row"><input type="checkbox" id="f-nodate"> No date</label></div>
@@ -352,7 +353,6 @@ textarea{min-height:60px;resize:vertical}
         <label for="f-amt">Total amount and currency</label>
         <div class="row"><input id="f-amt" type="number" step="any" min="0" inputmode="decimal" placeholder="Amount"><input id="f-cur" list="curs" maxlength="6" placeholder="Currency" style="max-width:110px"></div>
         <datalist id="curs"><option value="XOF"><option value="USD"><option value="EUR"><option value="GHS"><option value="CNY"><option value="INR"><option value="GBP"></datalist>
-        <label for="f-fu">Follow-up date (shows in Today Programme on this date)</label><input id="f-fu" type="date">
         <div id="f-paysum" class="small" style="color:var(--mute);font-size:12.5px;margin-top:4px"></div>
       </div>
       <div id="g-mtm" class="hide"><label for="f-mtm">Meeting time</label><input id="f-mtm" type="time"></div>
@@ -696,7 +696,7 @@ function describe(t,doc){
       if(!doc||doc==='Carte'){if(t.carteNA)p.push('Carte: not applied yet');else if(t.cAp){p.push('Carte: applied'+(t.cApDate?' '+fd(t.cApDate):'')+', waiting for new card');if(t.cTmp)p.push('Temporary paper until '+fd(t.cTmp));if(t.due2)p.push('Old card: '+fd(t.due2))}else if(t.due2)p.push('Carte: '+fd(t.due2))}
       if(t.entry)p.unshift('Entered: '+fd(t.entry));
       if(!t.due&&!t.due2&&!t.carteNA&&!t.vAp&&!t.cAp)p.push('No date');
-    }else if(ndT(t)){var ag=ageTxt(t);if(ag)p.push(ag)}
+    }else if(ndT(t)){var ag=ageTxt(t);if(ag)p.push(ag);if(t.fu)p.push('Follow up '+fd(t.fu))}
     else if(pf&&pf.pay){
       var pk3=pkind(t);p.push(pk3==='payable'?'To pay':pk3==='legal'?'Legal case':'Client'+(t.comm?' of '+t.comm:''));
       if(t.amt){p.push('Total '+money(t.amt,t.cur));if(paidOf(t)>0)p.push((pk3==='payable'?'Paid ':'Received ')+money(paidOf(t),t.cur));p.push('Balance '+money(balOf(t),t.cur))}
@@ -967,7 +967,9 @@ function secs(v,d){
       {h:'Weekly: due today',l:P(function(t){return t.type==='weekly'&&!hold(t)&&schedToday(t,d)})},
       {h:'Monthly: due today',l:P(function(t){return t.type==='monthly'&&!hold(t)&&schedToday(t,d)})},
       {h:'Quarterly: due today',l:P(function(t){return t.type==='quarterly'&&!hold(t)&&schedToday(t,d)})},
-      {h:'Follow-ups: follow up today',l:P(function(t){return isFU(t)&&fuTd(t)})}];
+      {h:'Follow-ups: follow up today',l:P(function(t){return isFU(t)&&fuTd(t)})},
+      {h:'Follow-ups: follow-up date today',l:P(function(t){return isFU(t)&&!done(t)&&t.fu===T&&!fuTd(t)})},
+      {h:'Follow-ups: follow-up date passed',c:'r',l:P(function(t){return isFU(t)&&!done(t)&&!!t.fu&&t.fu<T}).sort(function(a,b){return a.fu.localeCompare(b.fu)})}];
     CS.forEach(function(c){
       var pf=PROF[c.toLowerCase()],pk=pf&&pf.kind;
       if(pf&&pf.mtg){
@@ -990,7 +992,11 @@ function secs(v,d){
         });
         dl.sort(function(a,b){return a._soon-b._soon});
         o2.push({h:c+': expiring soon',l:dl});
-      }else if(ndName(c)){if(fuName(c))o2.push({h:c+': follow up today',l:P(function(t){return inCat(t,c)&&fuTd(t)})})}
+      }else if(ndName(c)){
+        if(fuName(c))o2.push({h:c+': follow up today',l:P(function(t){return inCat(t,c)&&fuTd(t)})});
+        o2.push({h:c+': follow-up date today',l:P(function(t){return inCat(t,c)&&!done(t)&&t.fu===T&&!fuTd(t)})});
+        o2.push({h:c+': follow-up date passed',c:'r',l:P(function(t){return inCat(t,c)&&!done(t)&&!!t.fu&&t.fu<T}).sort(function(a,b){return a.fu.localeCompare(b.fu)})});
+      }
       else if(pf&&pf.pay){
         var pdl=function(a,b){return delayOf(b,T)-delayOf(a,T)};
         o2.push({h:c+': follow up today',l:P(function(t){return inCat(t,c)&&!done(t)&&(t.fu===T||(!t.fu&&t.due===T))}).sort(pdl)});
@@ -1004,10 +1010,10 @@ function secs(v,d){
     var o5=[{h:'Weekly: tomorrow',l:P(function(t){return t.type==='weekly'&&!hold(t)&&schedToday(t,d)})},
       {h:'Monthly: tomorrow',l:P(function(t){return t.type==='monthly'&&!hold(t)&&schedToday(t,d)})},
       {h:'Quarterly: tomorrow',l:P(function(t){return t.type==='quarterly'&&!hold(t)&&schedToday(t,d)})},
-      ];
+      {h:'Follow-ups: follow-up date tomorrow',l:P(function(t){return isFU(t)&&!done(t)&&t.fu===T})}];
     CS.forEach(function(c){
       var pf=PROF[c.toLowerCase()],pk=pf&&pf.kind;
-      if(ndName(c))return;
+      if(ndName(c)){o5.push({h:c+': follow-up date tomorrow',l:P(function(t){return inCat(t,c)&&!done(t)&&t.fu===T})});return}
       if(pf&&pf.pay){o5.push({h:c+': follow up tomorrow',l:P(function(t){return inCat(t,c)&&!done(t)&&(t.fu===T||(!t.fu&&t.due===T))}).sort(function(a,b){return delayOf(b,T)-delayOf(a,T)})});return}
       if(pk==='docs'){
         var dl2=[];
@@ -2147,6 +2153,7 @@ function syncGroups(){
   var py=!!(pf&&pf.pay);
   if(py&&!LASTPY&&!editing){$('#f-nodate').checked=true;$('#f-nodate').dispatchEvent(new Event('change'))}
   LASTPY=py;$('#g-pay2').classList.toggle('hide',!py);$('#g-comm').classList.toggle('hide',!py||$('#f-pkind').value!=='client');
+  var fdv=one1&&(py||nd);$('#g-fud').classList.toggle('hide',!fdv);$('#lb-fud').textContent=py?'Follow-up date (shows in Today Programme on this date)':'Follow-up date (optional)';
   var mt=!!(pf&&pf.mtg);$('#g-mtm').classList.toggle('hide',!mt);$('#g-rem').classList.toggle('hide',!mt);
   $('#g-pay').classList.toggle('hide',pk!=='exp');
   $('#g-entry').classList.toggle('hide',pk!=='docs');$('#g-vap').classList.toggle('hide',pk!=='docs');
@@ -2296,7 +2303,7 @@ $('#f-save').onclick=function(){
     if(pk2==='docs'){t.due=$('#f-due').value||'';t.carteNA=$('#f-cna').checked;t.vAp=$('#f-vap').checked;t.cAp=!t.carteNA&&$('#f-cap').checked;t.cApDate=t.cAp?($('#f-capd').value||dk(new Date())):'';t.cTmp=t.cAp?($('#f-ctmp').value||''):'';t.due2=t.carteNA?'':($('#f-due2').value||'');t.entry=$('#f-entry').value||''}
     else if(payK(qkey)){var pkk=$('#f-pkind').value;t.due=$('#f-nodate').checked?'':($('#f-due').value||'');t.pkind=pkk;t.fu=$('#f-fu').value||'';t.comm=pkk==='client'?$('#f-comm').value:'';t.amt=parseFloat($('#f-amt').value)||0;t.cur=($('#f-cur').value.trim().toUpperCase()||'XOF');t.pays=(editing&&editing.pays)||[];if(cfg.lastCur!==t.cur){cfg.lastCur=t.cur;saveCfg()}}
     else if(mtgK(qkey)){t.due=$('#f-due').value||dk(new Date());t.mtm=$('#f-mtm').value||'';t.rem=$('#f-rem').value.trim()}
-    else if(ndKey(qkey))t.due='';
+    else if(ndKey(qkey)){t.due='';t.fu=$('#f-fu').value||''}
     else t.due=$('#f-nodate').checked?'':($('#f-due').value||dk(new Date()));
     if(pk2==='exp'||pk2==='docs')st='pending';
     t.person=ty==='followup'?$('#f-person').value.trim():'';

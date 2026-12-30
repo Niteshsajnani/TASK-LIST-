@@ -502,7 +502,7 @@ function lsLoad(){try{return JSON.parse(localStorage.getItem('tasks-v1')||'[]')}
 function lsTrash(){try{return JSON.parse(localStorage.getItem('trash-v1')||'[]')}catch(e){return []}}
 function lsSave(){try{localStorage.setItem('tasks-v1',JSON.stringify(tasks));localStorage.setItem('trash-v1',JSON.stringify(trash))}catch(e){}schedStore()}
 function banner(msg){var b=$('#banner');b.textContent=msg;b.style.display=msg?'block':'none'}
-function cloudErr(e){banner('Could not sync ('+((e&&e.message)||'check your connection')+'). Your change is kept on this device.')}
+function cloudErr(e){var m=(e&&e.message)||'check your connection';if(/mytasks_code_check|row-level security/i.test(m)){banner('This access code is not accepted by your database, so nothing is saved to the cloud. Open Settings, Access code, press Disconnect this device (twice), then type the correct code. Your changes are kept on this device.');return}banner('Could not sync ('+m+'). Your change is kept on this device.')}
 var LEAKED=['b60de60e14e243578fcc96628be0830bf3589c77be575fc886be049dc0b2bd33'];
 function getCode(){try{return localStorage.getItem('sync-code')||''}catch(e){return ''}}
 function setCodeLS(c){try{if(c)localStorage.setItem('sync-code',c);else localStorage.removeItem('sync-code')}catch(e){}}
@@ -1468,7 +1468,7 @@ async function tryCode(force){
     if(r.error){er.textContent='Could not connect. Check your internet and try again.';return}
     var mv=await cl.from('mytasks').select('id').eq('id','__moved');
     if(mv.data&&mv.data.length){er.textContent='This code was replaced by a newer one. Type the newest code.';return}
-    if(!r.data.length&&!force){er.textContent='No tasks found for this code. Check it for typing mistakes.';$('#cd-force').classList.remove('hide');return}
+    if(!r.data.length){er.textContent='No tasks found for this code. Check it for typing mistakes and try again.';return}
     setCodeLS(c);
     if(r.data.length){try{localStorage.setItem('synced-'+c,'1')}catch(e){}}
     sb=null;er.textContent='';$('#codescr').classList.add('hide');
@@ -1522,7 +1522,7 @@ function askRotate(forced){
       if(w)D.bx.appendChild(el('p','err',w));
       var b2=el('div','btns'),c2=el('button','btn p','Close');c2.type='button';c2.onclick=function(){D.bg.remove();render()};b2.appendChild(c2);D.bx.appendChild(b2);
       try{await pull()}catch(e){}
-    }catch(e){go.disabled=false;msg.textContent='';er.textContent=(e&&e.message)||'Could not change the code.'}
+    }catch(e){go.disabled=false;msg.textContent='';var em=(e&&e.message)||'Could not change the code.';er.textContent=/mytasks_code_check/i.test(em)?'Your database has a rule (mytasks_code_check) that does not accept this new code. Nothing was changed. Ask Claude for the fix.':em}
   };
   bt.appendChild(no);bt.appendChild(go);D.bx.appendChild(bt);
 }

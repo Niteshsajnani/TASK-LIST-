@@ -317,6 +317,14 @@ textarea{min-height:60px;resize:vertical}
   <button class="btn p" id="lk-go">Unlock</button>
 </div></div>
 
+<div class="lockscr hide" id="codescr" style="z-index:120"><div class="lockbox">
+  <img src="icon-192.png" alt=""><h2>Access code</h2><p id="cd-p">Enter your secret access code to open your tasks. Nobody can read them without this code.</p>
+  <input id="cd-in" type="password" placeholder="Access code" autocomplete="off" autocapitalize="off" spellcheck="false" name="acc-code-x">
+  <div class="err" id="cd-err"></div>
+  <button class="btn p" id="cd-go">Connect</button>
+  <button class="btn hide" id="cd-force">Use this code anyway (new, empty)</button>
+</div></div>
+
 <div class="sheet" id="sheet">
   <div class="form">
     <h3 id="ftitle">New task</h3>
@@ -495,8 +503,12 @@ function lsTrash(){try{return JSON.parse(localStorage.getItem('trash-v1')||'[]')
 function lsSave(){try{localStorage.setItem('tasks-v1',JSON.stringify(tasks));localStorage.setItem('trash-v1',JSON.stringify(trash))}catch(e){}schedStore()}
 function banner(msg){var b=$('#banner');b.textContent=msg;b.style.display=msg?'block':'none'}
 function cloudErr(e){banner('Could not sync ('+((e&&e.message)||'check your connection')+'). Your change is kept on this device.')}
-var BUILT_IN_CODE='qhwhsv3tfk73a5ria59g82na2bam326g';
-function getCode(){return BUILT_IN_CODE}
+var LEAKED=['b60de60e14e243578fcc96628be0830bf3589c77be575fc886be049dc0b2bd33'];
+function getCode(){try{return localStorage.getItem('sync-code')||''}catch(e){return ''}}
+function setCodeLS(c){try{if(c)localStorage.setItem('sync-code',c);else localStorage.removeItem('sync-code')}catch(e){}}
+async function sha(x){return hx(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x)))}
+function mkClient(c){return window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{headers:{'x-sync-code':c}},auth:{persistSession:false,autoRefreshToken:false}})}
+function genCode(){var a=new Uint8Array(32),o='',al='abcdefghjkmnpqrstuvwxyz23456789';crypto.getRandomValues(a);for(var i=0;i<32;i++)o+=al[a[i]%al.length];return o}
 function cloudPush(list){
   return sb.from('mytasks').upsert(list.map(function(t){return{code:code,id:t.id,data:t}}),{onConflict:'code,id'});
 }
@@ -533,6 +545,7 @@ async function pull(){
   var r=await sb.from('mytasks').select('id,data');
   if(r.error){cloudErr(r.error);return}
   if(loggedOut)return;
+  if(r.data.some(function(x){return x.id==='__moved'})){codeMoved();return}
   var lr=r.data.filter(function(x){return x.id==='__lock'})[0];
   if(lr&&lr.data){if(!LOCK||LOCK.hash!==lr.data.hash){var had=!!LOCK;LOCK={salt:lr.data.salt,hash:lr.data.hash};saveLockLS();if(!had&&PF.lm!==-2)showLock('lock')}}
   else if(LOCK){LOCK=null;saveLockLS();hideLock()}
@@ -575,11 +588,12 @@ function loadLib(k){return need(LIBS[k][0],LIBS[k][1])}
 function connect(){
   if(sb)return true;
   if(!window.supabase||SUPABASE_URL.indexOf('PASTE')===0)return false;
-  code=getCode();
-  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{headers:{'x-sync-code':code}},auth:{persistSession:false,autoRefreshToken:false}});
+  code=getCode();if(!code)return false;
+  sb=mkClient(code);
   return true;
 }
 async function init(skipLock){
+  if(!getCode()){tasks=[];trash=[];loaded=true;showCode();return}
   if(!loginAt()){try{localStorage.setItem('login-at',String(Date.now()))}catch(e){}}
   if(isOut()){loggedOut=true;tasks=[];trash=[];loaded=true;render();showLock('login');return}
   loggedOut=false;
@@ -593,6 +607,7 @@ async function init(skipLock){
   }
   local=false;
   await pull();
+  try{if(sb&&LEAKED.indexOf(await sha(code))>=0)setTimeout(function(){askRotate(true)},400)}catch(e){}
 }
 /* ---------- task logic ---------- */
 function one(t){return ['daily','weekly','monthly','quarterly'].indexOf(t.type)<0}
@@ -1435,6 +1450,82 @@ function kickDev(id){
   x.d=Object.assign({},x.d,{kick:Date.now()});
   return sb.from('mytasks').upsert([{code:code,id:id,data:x.d}],{onConflict:'code,id'});
 }
+function showCode(msg){
+  $('#codescr').classList.remove('hide');$('#cd-err').textContent=msg||'';$('#cd-in').value='';$('#cd-force').classList.add('hide');
+  setTimeout(function(){try{$('#cd-in').focus()}catch(e){}},80);
+}
+function codeMoved(){
+  setCodeLS('');sb=null;code=null;local=true;tasks=[];trash=[];render();
+  showCode('The access code was changed on another device. Enter the new code.');
+}
+async function tryCode(force){
+  var er=$('#cd-err'),c=$('#cd-in').value.trim();er.textContent='';
+  if(c.length<16){er.textContent='This code is too short. Type the full access code.';return}
+  er.textContent='Checking...';
+  try{
+    await loadLib('sb');if(!window.supabase){er.textContent='Could not load the connection library. Check your internet.';return}
+    var cl=mkClient(c),r=await cl.from('mytasks').select('id').limit(1);
+    if(r.error){er.textContent='Could not connect. Check your internet and try again.';return}
+    var mv=await cl.from('mytasks').select('id').eq('id','__moved');
+    if(mv.data&&mv.data.length){er.textContent='This code was replaced by a newer one. Type the newest code.';return}
+    if(!r.data.length&&!force){er.textContent='No tasks found for this code. Check it for typing mistakes.';$('#cd-force').classList.remove('hide');return}
+    setCodeLS(c);
+    if(r.data.length){try{localStorage.setItem('synced-'+c,'1')}catch(e){}}
+    sb=null;er.textContent='';$('#codescr').classList.add('hide');
+    await init();
+  }catch(e){er.textContent='Could not connect ('+((e&&e.message)||'error')+').'}
+}
+$('#cd-go').onclick=function(){tryCode(false)};$('#cd-force').onclick=function(){tryCode(true)};
+$('#cd-in').onkeydown=function(e){if(e.key==='Enter')tryCode(false)};
+async function rotateCode(nc,say){
+  var old=code;
+  if(!sb||local)throw new Error('This device is not connected. Connect first.');
+  if(!nc||nc.length<20)throw new Error('The new code must have at least 20 characters.');
+  if(nc===old)throw new Error('The new code must be different.');
+  var c2=mkClient(nc);
+  say('Reading your data...');
+  var rows=[],from=0;
+  for(;;){var r=await sb.from('mytasks').select('id,data').order('id').range(from,from+499);if(r.error)throw r.error;rows=rows.concat(r.data||[]);if(!r.data||r.data.length<500)break;from+=500}
+  rows=rows.filter(function(x){return x.id!=='__moved'});
+  var ex=await c2.from('mytasks').select('id').limit(1);if(ex.error)throw ex.error;
+  if(ex.data&&ex.data.length)throw new Error('That code is already in use. Create another one.');
+  say('Copying '+rows.length+' items to the new code...');
+  for(var i=0;i<rows.length;i+=200){var u=await c2.from('mytasks').upsert(rows.slice(i,i+200).map(function(x){return{code:nc,id:x.id,data:x.data}}),{onConflict:'code,id'});if(u.error)throw u.error}
+  var chk=await c2.from('mytasks').select('id',{count:'exact',head:true});
+  if(chk.error||chk.count!==rows.length)throw new Error('The copy could not be checked. Nothing was changed. Try again.');
+  say('Removing the old copy...');
+  var warn='';
+  var dl=await sb.from('mytasks').delete().eq('code',old);
+  var left=await sb.from('mytasks').select('id',{count:'exact',head:true});
+  if(dl.error||left.error||left.count>0)warn='The old copy could not be removed. In Supabase, open the SQL editor and run: delete from mytasks where code = \''+old+'\';';
+  await sb.from('mytasks').upsert([{code:old,id:'__moved',data:{at:Date.now()}}],{onConflict:'code,id'});
+  setCodeLS(nc);try{localStorage.setItem('synced-'+nc,'1')}catch(e){}
+  sb=c2;code=nc;
+  return warn;
+}
+function askRotate(forced){
+  var D=dlg('Change access code',forced?'Your current access code was visible in the old app file, so anyone who copied that file could read your tasks. Change it now. It takes a few seconds.':'Create a new secret access code. Your tasks are copied to it and the old code stops working.');
+  var nc=genCode(),inp=el('input');inp.value=nc;inp.readOnly=true;inp.style.cssText='width:100%;font-family:monospace;font-size:15px;margin:6px 0';
+  var cp=el('button','btn','Copy code');cp.type='button';cp.onclick=function(){try{navigator.clipboard.writeText(nc);cp.textContent='Copied'}catch(e){inp.select();document.execCommand('copy');cp.textContent='Copied'}};
+  D.bx.appendChild(inp);D.bx.appendChild(cp);
+  D.bx.appendChild(el('p','small','Write this code in a safe place (for example your phone notes). Do not put it in the app files or on GitHub. Every other device will ask for it once.'));
+  var ck=el('label','pyrow'),cb=el('input');cb.type='checkbox';ck.appendChild(cb);ck.appendChild(el('span',null,' I saved this code'));D.bx.appendChild(ck);
+  var msg=el('div','small'),er=el('div','err');D.bx.appendChild(msg);D.bx.appendChild(er);
+  var bt=el('div','btns'),no=el('button','btn',forced?'Later':'Cancel'),go=el('button','btn p','Change now');no.type=go.type='button';no.onclick=function(){D.bg.remove()};
+  go.onclick=async function(){
+    if(!cb.checked){er.textContent='Tick "I saved this code" first.';return}
+    go.disabled=true;er.textContent='';
+    try{
+      var w=await rotateCode(nc,function(t){msg.textContent=t});
+      D.bx.textContent='';D.bx.appendChild(el('h3',null,'Access code changed'));
+      D.bx.appendChild(el('p',null,'Your tasks now use the new code. Open the app on your other devices (refresh twice) and type the new code when asked.'));
+      if(w)D.bx.appendChild(el('p','err',w));
+      var b2=el('div','btns'),c2=el('button','btn p','Close');c2.type='button';c2.onclick=function(){D.bg.remove();render()};b2.appendChild(c2);D.bx.appendChild(b2);
+      try{await pull()}catch(e){}
+    }catch(e){go.disabled=false;msg.textContent='';er.textContent=(e&&e.message)||'Could not change the code.'}
+  };
+  bt.appendChild(no);bt.appendChild(go);D.bx.appendChild(bt);
+}
 function showLock(mode){
   lockMode=mode||'lock';unlocked=false;
   $('#lockscr').classList.remove('hide');$('#lk-err').textContent='';$('#lk-pw').value='';
@@ -1565,6 +1656,17 @@ function saveSettings(){
 function renderSettings(out){
   if(!SD)SD=freshSD();
   var supported='Notification' in window,n=SD.n;
+  /* access code */
+  var ab=scard(out,'Access code (security)','lock'),am=msgEl(ab),lk=false;
+  ab.appendChild(el('p',null,'Your tasks are stored under a secret access code. Opening the app link alone shows nothing. Every device must type this code once.'));
+  var cs=el('div','small','This device is connected with a code ending ...'+(code||'').slice(-4)+'.');ab.appendChild(cs);
+  var shw=el('div','small');shw.style.cssText='font-family:monospace;word-break:break-all';ab.appendChild(shw);
+  var tl=el('div','tools');tl.style.justifyContent='flex-start';
+  var b1=ib('btn','search','Show code',15),b2=ib('btn','lock','Change access code',15),b3=ib('btn d','logout','Disconnect this device',15),dis=false;
+  b1.onclick=function(){lk=!lk;shw.textContent=lk?code:'';b1.querySelector('span').textContent=lk?'Hide code':'Show code'};
+  b2.onclick=function(){askRotate(false)};
+  b3.onclick=function(){if(!dis){dis=true;b3.querySelector('span').textContent='Tap again to disconnect';setTimeout(function(){dis=false;try{b3.querySelector('span').textContent='Disconnect this device'}catch(e){}},4000);return}setCodeLS('');sb=null;code=null;local=true;tasks=[];trash=[];render();showCode()};
+  tl.appendChild(b1);tl.appendChild(b2);tl.appendChild(b3);ab.appendChild(tl);
   /* notifications */
   var nb=scard(out,'Notifications','bell'),nm=msgEl(nb),perm=supported?Notification.permission:'unsupported',on=nset().on&&perm==='granted';
   nb.appendChild(el('p',null,'Today Programme and Special days (birthdays, anniversaries) arrive as a notification on this device, with vibration and a tune.'));
